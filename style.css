@@ -47,6 +47,7 @@ h1 {
 }
 
 #game-canvas {
+  aspect-ratio: 960 / 600;
   display: block;
   width: 100%;
   height: auto;

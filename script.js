@@ -663,28 +663,40 @@ function drawOreTremorEffects() {
   const active = status.phase === "active";
   const recovering = status.phase === "recovery";
   const color = active
-    ? "#ff9472"
+    ? "#df82ff"
     : recovering
       ? "#8cc9ff"
-      : "#ffd16b";
+      : "#65ddf2";
   for (const field of tremor.fieldLocations) {
     context.save();
-    context.globalAlpha = recovering
-      ? 0.2 + pulse * 0.25
-      : 0.35 + pulse * 0.45;
+    context.globalAlpha = active
+      ? 0.65 + pulse * 0.25
+      : recovering
+        ? 0.2 + pulse * 0.25
+        : 0.4 + pulse * 0.35;
     context.shadowColor = color;
-    context.shadowBlur = active ? 24 : recovering ? 9 : 14;
+    context.shadowBlur = active ? 28 : recovering ? 9 : 18;
     context.strokeStyle = color;
     context.lineWidth = active ? 3 : 2;
+    context.setLineDash(active ? [] : recovering ? [2, 6] : [6, 5]);
     context.beginPath();
     context.arc(
       field.x,
       field.y,
-      20 + pulse * (active ? 14 : recovering ? 4 : 8),
+      20 + pulse * (active ? 15 : recovering ? 4 : 8),
       0,
       Math.PI * 2,
     );
     context.stroke();
+    context.setLineDash([]);
+
+    if (active) {
+      context.globalAlpha = 0.3 + pulse * 0.25;
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(field.x, field.y, 37 + pulse * 9, 0, Math.PI * 2);
+      context.stroke();
+    }
 
     const oreGradient = context.createLinearGradient(
       field.x - 9,
@@ -696,7 +708,7 @@ function drawOreTremorEffects() {
     oreGradient.addColorStop(0.45, color);
     oreGradient.addColorStop(
       1,
-      active ? "#b8434c" : recovering ? "#477e9e" : "#a86b32",
+      active ? "#8f48c8" : recovering ? "#477e9e" : "#277b98",
     );
     context.fillStyle = oreGradient;
     context.beginPath();
@@ -711,36 +723,47 @@ function drawOreTremorEffects() {
     context.restore();
   }
 
+  const bannerText = active
+    ? "ORE TREMOR ACTIVE - MOVEMENT UNSTABLE"
+    : recovering
+      ? "TREMOR RECOVERY - FLYWHEELS SETTLING"
+      : `ORE WARNING - TREMOR IN ${Math.ceil(status.secondsUntil)}s`;
   context.save();
   context.fillStyle = active
-    ? "rgba(91, 39, 34, 0.96)"
+    ? "rgba(56, 27, 73, 0.97)"
     : recovering
       ? "rgba(31, 57, 75, 0.94)"
-      : "rgba(75, 58, 24, 0.94)";
+      : "rgba(19, 57, 70, 0.96)";
   context.strokeStyle = color;
   context.lineWidth = active ? 3 : 2;
-  context.fillRect(350, 205, 260, 30);
-  context.strokeRect(350, 205, 260, 30);
+  context.shadowColor = color;
+  context.shadowBlur = active ? 14 : 8;
+  context.fillRect(300, 202, 360, 36);
+  context.strokeRect(300, 202, 360, 36);
+  context.shadowBlur = 0;
   context.fillStyle = "#fff3d4";
   context.font = '800 14px "Segoe UI", Arial, sans-serif';
   context.textAlign = "center";
   context.textBaseline = "middle";
-  context.fillText(
-    active
-      ? "MAGNETIC ORE TREMOR ACTIVE"
-      : recovering
-        ? "ORE TREMOR RECOVERY"
-        : `ORE TREMOR IN ${Math.ceil(status.secondsUntil)}s`,
-    LOGICAL_WIDTH / 2,
-    220,
-  );
+  context.fillText(bannerText, LOGICAL_WIDTH / 2, 220, 340);
   context.restore();
+}
+
+function getFlywheelRpmStatus(flywheel) {
+  if (flywheel.currentRpm >= flywheel.governor.redlineRpm) {
+    return { level: "redline", color: "#ff5964" };
+  }
+  if (flywheel.currentRpm >= flywheel.governor.warningRpm) {
+    return { level: "warning", color: "#ffd166" };
+  }
+  return { level: "normal", color: "#65d994" };
 }
 
 function drawFlywheel(flywheel) {
   const { x, y } = flywheel.position;
   const { radius, visual } = flywheel;
   const isSelected = flywheels[selectedGovernorIndex] === flywheel;
+  const rpmStatus = getFlywheelRpmStatus(flywheel);
 
   context.save();
   context.shadowColor = visual.glow;
@@ -755,10 +778,41 @@ function drawFlywheel(flywheel) {
   context.lineWidth = 10;
   context.stroke();
 
+  const pulseFrequency = rpmStatus.level === "redline" ? 9 : 3.5;
+  const statePulse =
+    0.5 + 0.5 * Math.sin(levelElapsedSeconds * pulseFrequency);
+  context.globalAlpha = rpmStatus.level === "normal"
+    ? 0.68
+    : 0.55 + statePulse * 0.45;
+  context.shadowColor = rpmStatus.color;
+  context.shadowBlur = rpmStatus.level === "normal"
+    ? 5
+    : rpmStatus.level === "redline"
+      ? 20
+      : 12;
+  context.strokeStyle = rpmStatus.color;
+  context.lineWidth = rpmStatus.level === "normal"
+    ? 2
+    : rpmStatus.level === "redline"
+      ? 4
+      : 3;
+  const stateRingRadius = radius + 14 + (
+    rpmStatus.level === "redline"
+      ? statePulse * 3
+      : rpmStatus.level === "warning"
+        ? statePulse
+        : 0
+  );
+  context.beginPath();
+  context.arc(x, y, stateRingRadius, 0, Math.PI * 2);
+  context.stroke();
+  context.globalAlpha = 1;
+  context.shadowBlur = 0;
+
   if (isSelected) {
-    context.shadowColor = "rgba(240, 198, 108, 0.7)";
+    context.shadowColor = "rgba(111, 218, 255, 0.72)";
     context.shadowBlur = 14;
-    context.strokeStyle = "#ffdf97";
+    context.strokeStyle = "#8bdcff";
     context.lineWidth = 3;
     context.beginPath();
     context.arc(x, y, radius + 8, 0, Math.PI * 2);
@@ -843,26 +897,26 @@ function drawTachometer(flywheel) {
   const redlineAngle = startAngle + redlineRatio * sweepAngle;
   const needleAngle = startAngle + currentRatio * sweepAngle;
   const isSelected = flywheels[selectedGovernorIndex] === flywheel;
-  const isAtRedline = currentRpm >= governor.redlineRpm;
-  const isApproachingRedline =
-    currentRpm >= governor.warningRpm && !isAtRedline;
-  const rpmStatusColor = isAtRedline
-    ? "#ff625e"
-    : isApproachingRedline
-      ? "#ffb84d"
-      : "#7edba2";
-  const dialOutlineColor = isAtRedline || isApproachingRedline
+  const rpmStatus = getFlywheelRpmStatus(flywheel);
+  const isAtRedline = rpmStatus.level === "redline";
+  const isApproachingRedline = rpmStatus.level === "warning";
+  const rpmStatusColor = rpmStatus.color;
+  const selectedColor = "#8bdcff";
+  const dialOutlineColor = rpmStatus.level !== "normal"
     ? rpmStatusColor
     : isSelected
-      ? "#f0c66c"
+      ? selectedColor
       : visual.innerRim;
   const dialOutlineGlow = isAtRedline
-    ? "rgba(255, 98, 94, 0.75)"
+    ? "rgba(255, 89, 100, 0.82)"
     : isApproachingRedline
-      ? "rgba(255, 184, 77, 0.7)"
+      ? "rgba(255, 209, 102, 0.78)"
       : isSelected
-        ? "rgba(240, 198, 108, 0.5)"
+        ? "rgba(111, 218, 255, 0.62)"
         : "transparent";
+  const statusPulse = 0.65 + 0.35 * Math.sin(
+    levelElapsedSeconds * (isAtRedline ? 9 : 3.5),
+  );
 
   context.save();
   context.fillStyle = "rgba(8, 18, 30, 0.96)";
@@ -875,7 +929,11 @@ function drawTachometer(flywheel) {
   context.shadowColor = dialOutlineGlow;
   context.shadowBlur =
     isAtRedline || isApproachingRedline || isSelected ? 10 : 0;
+  context.globalAlpha = isAtRedline || isApproachingRedline
+    ? statusPulse
+    : 1;
   context.stroke();
+  context.globalAlpha = 1;
   context.shadowBlur = 0;
 
   context.lineCap = "round";
@@ -899,6 +957,24 @@ function drawTachometer(flywheel) {
   context.beginPath();
   context.arc(x, centerY, radius - 8, redlineAngle, endAngle);
   context.stroke();
+
+  for (const threshold of [
+    { angle: warningAngle, color: "#ffd166" },
+    { angle: redlineAngle, color: "#ff5964" },
+  ]) {
+    context.strokeStyle = threshold.color;
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(
+      x + Math.cos(threshold.angle) * (radius - 19),
+      centerY + Math.sin(threshold.angle) * (radius - 19),
+    );
+    context.lineTo(
+      x + Math.cos(threshold.angle) * (radius - 2),
+      centerY + Math.sin(threshold.angle) * (radius - 2),
+    );
+    context.stroke();
+  }
 
   for (let tick = 0; tick <= 10; tick += 1) {
     const ratio = tick / 10;
@@ -925,7 +1001,11 @@ function drawTachometer(flywheel) {
 
   const needleLength = radius - 23;
   context.strokeStyle = rpmStatusColor;
-  context.lineWidth = 3;
+  context.lineWidth = isAtRedline ? 4 : 3;
+  context.shadowColor = isAtRedline || isApproachingRedline
+    ? dialOutlineGlow
+    : "transparent";
+  context.shadowBlur = isAtRedline ? 9 : isApproachingRedline ? 5 : 0;
   context.beginPath();
   context.moveTo(x, centerY);
   context.lineTo(
@@ -933,6 +1013,7 @@ function drawTachometer(flywheel) {
     centerY + Math.sin(needleAngle) * needleLength,
   );
   context.stroke();
+  context.shadowBlur = 0;
 
   context.fillStyle = visual.hubHighlight;
   context.beginPath();

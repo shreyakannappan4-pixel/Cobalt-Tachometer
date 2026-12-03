@@ -272,8 +272,8 @@ h1 {
 }
 
 .hud-label {
-  color: #91a9c2;
-  font-size: 0.7rem;
+  color: #afc4d9;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.15em;
 }
@@ -653,7 +653,7 @@ h1 {
   }
 
   .hud-label {
-    font-size: 0.62rem;
+    font-size: 0.68rem;
   }
 
   #game-canvas {

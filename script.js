@@ -60,6 +60,51 @@ class Governor {
   }
 }
 
+class AngledBumper {
+  constructor({ id, position, length, angle, thickness, visual }) {
+    this.id = id;
+    this.position = { ...position };
+    this.length = length;
+    this.angle = angle;
+    this.thickness = thickness;
+    this.visual = { ...visual };
+  }
+
+  get centerlineEndpoints() {
+    const halfLength = this.length / 2;
+    const halfX = Math.cos(this.angle) * halfLength;
+    const halfY = Math.sin(this.angle) * halfLength;
+
+    return {
+      start: {
+        x: this.position.x - halfX,
+        y: this.position.y - halfY,
+      },
+      end: {
+        x: this.position.x + halfX,
+        y: this.position.y + halfY,
+      },
+    };
+  }
+
+  get collisionSurfaceEndpoints() {
+    const { start, end } = this.centerlineEndpoints;
+    const offsetX = Math.sin(this.angle) * this.thickness / 2;
+    const offsetY = -Math.cos(this.angle) * this.thickness / 2;
+
+    return {
+      start: {
+        x: start.x + offsetX,
+        y: start.y + offsetY,
+      },
+      end: {
+        x: end.x + offsetX,
+        y: end.y + offsetY,
+      },
+    };
+  }
+}
+
 class Flywheel {
   constructor({ id, position, radius, currentRpm, governor, visual }) {
     this.id = id;
@@ -128,6 +173,38 @@ const flywheels = [
       indicator: "#ffe0bb",
       indicatorAngle: Math.PI / 3,
       glow: "rgba(223, 132, 78, 0.22)",
+    },
+  }),
+];
+const angledBumpers = [
+  new AngledBumper({
+    id: "upper-deflector",
+    position: { x: 480, y: 260 },
+    length: 128,
+    angle: -Math.PI / 6,
+    thickness: 20,
+    visual: {
+      body: ["#b8c6d2", "#718496", "#344759"],
+      outline: "#172a3b",
+      highlight: "#e5eef5",
+      collisionBoundary: "#f0c66c",
+      fastener: "#d2dce4",
+      shadow: "rgba(3, 10, 18, 0.55)",
+    },
+  }),
+  new AngledBumper({
+    id: "lower-deflector",
+    position: { x: 480, y: 420 },
+    length: 128,
+    angle: Math.PI / 6,
+    thickness: 20,
+    visual: {
+      body: ["#d0b38c", "#8d7559", "#493b32"],
+      outline: "#2b211d",
+      highlight: "#f1dfc5",
+      collisionBoundary: "#f0c66c",
+      fastener: "#ead6b8",
+      shadow: "rgba(3, 10, 18, 0.55)",
     },
   }),
 ];
@@ -200,6 +277,72 @@ function drawShaftConnections() {
     context.lineTo(shaft.end.position.x, shaft.end.position.y);
     context.stroke();
     context.restore();
+  }
+}
+
+function drawAngledBumper(bumper) {
+  const { length, thickness, visual } = bumper;
+  const halfLength = length / 2;
+  const halfThickness = thickness / 2;
+
+  context.save();
+  context.translate(bumper.position.x, bumper.position.y);
+  context.rotate(bumper.angle);
+  const bodyGradient = context.createLinearGradient(
+    0,
+    -halfThickness,
+    0,
+    halfThickness,
+  );
+  bodyGradient.addColorStop(0, visual.body[0]);
+  bodyGradient.addColorStop(0.48, visual.body[1]);
+  bodyGradient.addColorStop(1, visual.body[2]);
+  context.lineJoin = "round";
+  context.shadowColor = visual.shadow;
+  context.shadowBlur = 12;
+  context.fillStyle = bodyGradient;
+  context.strokeStyle = visual.outline;
+  context.lineWidth = 3;
+  context.fillRect(-halfLength, -halfThickness, length, thickness);
+  context.strokeRect(-halfLength, -halfThickness, length, thickness);
+  context.shadowBlur = 0;
+
+  context.strokeStyle = visual.collisionBoundary;
+  context.lineWidth = 4;
+  context.beginPath();
+  context.moveTo(-halfLength + 3, -halfThickness + 1);
+  context.lineTo(halfLength - 3, -halfThickness + 1);
+  context.stroke();
+
+  context.strokeStyle = visual.highlight;
+  context.lineWidth = 1;
+  context.beginPath();
+  context.moveTo(-halfLength + 8, -halfThickness / 2);
+  context.lineTo(halfLength - 8, -halfThickness / 2);
+  context.stroke();
+
+  context.strokeStyle = visual.outline;
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(-halfLength + 3, halfThickness - 1);
+  context.lineTo(halfLength - 3, halfThickness - 1);
+  context.stroke();
+
+  for (const fastenerX of [-halfLength + 11, halfLength - 11]) {
+    context.fillStyle = visual.fastener;
+    context.beginPath();
+    context.arc(fastenerX, 0, 3.5, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = visual.outline;
+    context.lineWidth = 1;
+    context.stroke();
+  }
+  context.restore();
+}
+
+function drawAngledBumpers() {
+  for (const bumper of angledBumpers) {
+    drawAngledBumper(bumper);
   }
 }
 
@@ -391,6 +534,9 @@ function drawTachometer(flywheel) {
 function drawGameScene() {
   drawBackground();
   drawShaftConnections();
+  if (!gameScreen.hidden) {
+    drawAngledBumpers();
+  }
   for (const flywheel of flywheels) {
     drawFlywheel(flywheel);
     drawTachometer(flywheel);

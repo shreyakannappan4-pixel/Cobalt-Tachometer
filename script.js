@@ -256,9 +256,13 @@ const governorSelectButtons = Array.from(
 const governorTargetLabels = governorSelectButtons.map((button) =>
   button.querySelector(".governor-target-value"),
 );
+const governorThresholdLabels = governorSelectButtons.map((button) =>
+  button.querySelector(".governor-thresholds"),
+);
 if (
   governorSelectButtons.length !== flywheels.length ||
-  governorTargetLabels.some((label) => !label)
+  governorTargetLabels.some((label) => !label) ||
+  governorThresholdLabels.some((label) => !label)
 ) {
   throw new Error("Governor controls do not match the available flywheels.");
 }
@@ -407,6 +411,7 @@ function drawAngledBumpers() {
 function drawFlywheel(flywheel) {
   const { x, y } = flywheel.position;
   const { radius, visual } = flywheel;
+  const isSelected = flywheels[selectedGovernorIndex] === flywheel;
 
   context.save();
   context.shadowColor = visual.glow;
@@ -420,6 +425,17 @@ function drawFlywheel(flywheel) {
   context.strokeStyle = visual.rim;
   context.lineWidth = 10;
   context.stroke();
+
+  if (isSelected) {
+    context.shadowColor = "rgba(240, 198, 108, 0.7)";
+    context.shadowBlur = 14;
+    context.strokeStyle = "#ffdf97";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.arc(x, y, radius + 8, 0, Math.PI * 2);
+    context.stroke();
+    context.shadowBlur = 0;
+  }
 
   context.strokeStyle = visual.innerRim;
   context.lineWidth = 3;
@@ -487,16 +503,37 @@ function drawTachometer(flywheel) {
   const sweepAngle = Math.PI * 3 / 2;
   const { governor, currentRpm, visual } = flywheel;
   const scaleMaximum = governor.dialMaxRpm;
+  const warningRatio = Math.min(1, governor.warningRpm / scaleMaximum);
   const redlineRatio = Math.min(1, governor.redlineRpm / scaleMaximum);
   const currentRatio = Math.max(
     0,
     Math.min(1, currentRpm / scaleMaximum),
   );
   const endAngle = startAngle + sweepAngle;
+  const warningAngle = startAngle + warningRatio * sweepAngle;
   const redlineAngle = startAngle + redlineRatio * sweepAngle;
   const needleAngle = startAngle + currentRatio * sweepAngle;
   const isSelected = flywheels[selectedGovernorIndex] === flywheel;
-  const isApproachingRedline = currentRpm >= governor.warningRpm;
+  const isAtRedline = currentRpm >= governor.redlineRpm;
+  const isApproachingRedline =
+    currentRpm >= governor.warningRpm && !isAtRedline;
+  const rpmStatusColor = isAtRedline
+    ? "#ff625e"
+    : isApproachingRedline
+      ? "#ffb84d"
+      : "#7edba2";
+  const dialOutlineColor = isAtRedline || isApproachingRedline
+    ? rpmStatusColor
+    : isSelected
+      ? "#f0c66c"
+      : visual.innerRim;
+  const dialOutlineGlow = isAtRedline
+    ? "rgba(255, 98, 94, 0.75)"
+    : isApproachingRedline
+      ? "rgba(255, 184, 77, 0.7)"
+      : isSelected
+        ? "rgba(240, 198, 108, 0.5)"
+        : "transparent";
 
   context.save();
   context.fillStyle = "rgba(8, 18, 30, 0.96)";
@@ -504,18 +541,11 @@ function drawTachometer(flywheel) {
   context.arc(x, centerY, radius, 0, Math.PI * 2);
   context.fill();
 
-  context.strokeStyle = isApproachingRedline
-    ? "#ff9b48"
-    : isSelected
-      ? "#f0c66c"
-      : visual.innerRim;
+  context.strokeStyle = dialOutlineColor;
   context.lineWidth = isSelected ? 4 : 2;
-  context.shadowColor = isApproachingRedline
-    ? "rgba(255, 155, 72, 0.7)"
-    : isSelected
-      ? "rgba(240, 198, 108, 0.5)"
-      : "transparent";
-  context.shadowBlur = isApproachingRedline || isSelected ? 10 : 0;
+  context.shadowColor = dialOutlineGlow;
+  context.shadowBlur =
+    isAtRedline || isApproachingRedline || isSelected ? 10 : 0;
   context.stroke();
   context.shadowBlur = 0;
 
@@ -526,7 +556,17 @@ function drawTachometer(flywheel) {
   context.arc(x, centerY, radius - 8, startAngle, endAngle);
   context.stroke();
 
-  context.strokeStyle = "#ef5a5a";
+  context.strokeStyle = "#4da878";
+  context.beginPath();
+  context.arc(x, centerY, radius - 8, startAngle, warningAngle);
+  context.stroke();
+
+  context.strokeStyle = "#e9a43e";
+  context.beginPath();
+  context.arc(x, centerY, radius - 8, warningAngle, redlineAngle);
+  context.stroke();
+
+  context.strokeStyle = "#e95e5e";
   context.beginPath();
   context.arc(x, centerY, radius - 8, redlineAngle, endAngle);
   context.stroke();
@@ -536,7 +576,11 @@ function drawTachometer(flywheel) {
     const angle = startAngle + ratio * sweepAngle;
     const innerRadius = radius - (tick % 2 === 0 ? 17 : 13);
     const outerRadius = radius - 5;
-    context.strokeStyle = ratio >= redlineRatio ? "#ff7770" : "#c2d4e5";
+    context.strokeStyle = ratio >= redlineRatio
+      ? "#ff7770"
+      : ratio >= warningRatio
+        ? "#ffb84d"
+        : "#c2d4e5";
     context.lineWidth = tick % 2 === 0 ? 2 : 1;
     context.beginPath();
     context.moveTo(
@@ -551,7 +595,7 @@ function drawTachometer(flywheel) {
   }
 
   const needleLength = radius - 23;
-  context.strokeStyle = visual.indicator;
+  context.strokeStyle = rpmStatusColor;
   context.lineWidth = 3;
   context.beginPath();
   context.moveTo(x, centerY);
@@ -571,7 +615,7 @@ function drawTachometer(flywheel) {
   context.fillStyle = "#d6e5f2";
   context.font = '700 10px "Segoe UI", Arial, sans-serif';
   context.fillText(visual.label, x, centerY - radius - 10);
-  context.fillStyle = "#f4f8fc";
+  context.fillStyle = rpmStatusColor;
   context.font = '700 26px "Segoe UI", Arial, sans-serif';
   context.fillText(
     Math.round(currentRpm).toString().padStart(3, "0"),
@@ -582,18 +626,24 @@ function drawTachometer(flywheel) {
   context.font = '700 12px "Segoe UI", Arial, sans-serif';
   context.fillText("RPM", x, centerY + 29);
   context.fillStyle = "#ff7770";
-  context.font = '600 12px "Segoe UI", Arial, sans-serif';
+  context.font = '700 11px "Segoe UI", Arial, sans-serif';
   context.fillText(
     `REDLINE ${governor.redlineRpm}`,
     x,
-    centerY + radius + 9,
+    centerY + radius + 6,
+  );
+  context.fillStyle = "#ffb84d";
+  context.fillText(
+    `WARN ${governor.warningRpm}`,
+    x,
+    centerY + radius + 19,
   );
   context.fillStyle = isSelected ? "#ffdf97" : "#b7c8dc";
-  context.font = '700 13px "Segoe UI", Arial, sans-serif';
+  context.font = '700 12px "Segoe UI", Arial, sans-serif';
   context.fillText(
     `TARGET ${governor.targetRpm} RPM`,
     x,
-    centerY + radius + 26,
+    centerY + radius + 33,
   );
   context.restore();
 }
@@ -630,7 +680,7 @@ function updateRedlineWarning() {
   const warningFlywheels = flywheels.filter(
     (flywheel) =>
       flywheel.currentRpm >= flywheel.governor.warningRpm &&
-      flywheel.currentRpm <= flywheel.governor.redlineRpm,
+      flywheel.currentRpm < flywheel.governor.redlineRpm,
   );
   if (warningFlywheels.length === 0) {
     redlineWarning.hidden = true;
@@ -641,8 +691,9 @@ function updateRedlineWarning() {
   const warnings = warningFlywheels
     .map(
       (flywheel) =>
-        `${governorLabel(flywheel)} approaching ` +
-        `${flywheel.governor.redlineRpm} RPM redline`,
+        `${governorLabel(flywheel)} warning at ` +
+        `${flywheel.governor.warningRpm} RPM; redline ` +
+        `${flywheel.governor.redlineRpm}. Lower its target`,
     )
     .join(" | ");
   const warningText = `REDLINE WARNING: ${warnings}.`;
@@ -696,10 +747,11 @@ function triggerRedlineFailure(flywheel) {
   redlineWarning.hidden = true;
   redlineWarning.textContent = "";
   renderObjectiveStatus(false);
+  const recordedRpm = Number(redlineFailure.currentRpm.toPrecision(8));
   gameOverReason.textContent =
     `${redlineFailure.flywheelLabel} exceeded its redline.`;
   gameOverReading.textContent =
-    `Recorded RPM: ${redlineFailure.currentRpm.toFixed(1)} RPM ` +
+    `Recorded RPM: ${recordedRpm} RPM ` +
     `(redline ${redlineFailure.redlineRpm} RPM).`;
   gameOverPanel.hidden = false;
   restartButton.focus({ preventScroll: true });
@@ -919,19 +971,27 @@ function governorLabel(flywheel) {
   return flywheel.visual.label.replace("FLYWHEEL ", "Flywheel ");
 }
 
-function renderGovernorControls() {
+function renderGovernorControls(feedback = null) {
   for (let index = 0; index < flywheels.length; index += 1) {
     const flywheel = flywheels[index];
     const selected = index === selectedGovernorIndex;
     const targetRpm = Math.round(flywheel.targetRpm);
     governorSelectButtons[index].setAttribute("aria-pressed", String(selected));
     governorTargetLabels[index].textContent = String(targetRpm);
+    governorThresholdLabels[index].textContent =
+      `Warn ${flywheel.governor.warningRpm} · ` +
+      `Redline ${flywheel.governor.redlineRpm} RPM`;
   }
 
   const selectedFlywheel = flywheels[selectedGovernorIndex];
   const targetRpm = Math.round(selectedFlywheel.targetRpm);
-  selectedGovernorDisplay.textContent =
-    `Selected governor: ${governorLabel(selectedFlywheel)}; target ${targetRpm} RPM.`;
+  selectedGovernorDisplay.textContent = feedback
+    ? feedback.message
+    : `Selected governor: ${governorLabel(selectedFlywheel)}; ` +
+      `target ${targetRpm} RPM.`;
+  selectedGovernorDisplay.dataset.state = feedback
+    ? feedback.state
+    : "selected";
   decreaseTargetButton.disabled = targetRpm <= 0;
   increaseTargetButton.disabled =
     targetRpm >= selectedFlywheel.governor.redlineRpm;
@@ -960,9 +1020,23 @@ function adjustSelectedGovernorTarget(deltaRpm) {
   }
 
   const selectedFlywheel = flywheels[selectedGovernorIndex];
+  const previousTarget = selectedFlywheel.targetRpm;
   selectedFlywheel.targetRpm =
     selectedFlywheel.targetRpm + deltaRpm;
-  renderGovernorControls();
+  const targetChange = selectedFlywheel.targetRpm - previousTarget;
+  const feedback = targetChange === 0
+    ? {
+      message: `${governorLabel(selectedFlywheel)} target is already at its ` +
+        `${deltaRpm > 0 ? "maximum" : "minimum"} setting.`,
+      state: "limit",
+    }
+    : {
+      message: `${governorLabel(selectedFlywheel)} target ` +
+        `${targetChange < 0 ? "lowered" : "raised"} to ` +
+        `${Math.round(selectedFlywheel.targetRpm)} RPM.`,
+      state: targetChange < 0 ? "decreased" : "increased",
+    };
+  renderGovernorControls(feedback);
   scheduleCanvasRedraw();
 }
 

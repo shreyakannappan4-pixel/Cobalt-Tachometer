@@ -88,11 +88,19 @@
           class="governor-controls"
           aria-label="Tachometer governor controls"
         >
-          <p class="governor-instructions">
-            Select A or B with its button or Left/Right (A/D). Adjust by 10 RPM
-            with -/+ or Up/Down (W/S). Flywheel A starts at its redline target:
-            lower it, then keep both speeds below redline for 5 seconds.
-          </p>
+          <div class="governor-instructions">
+            <p>
+              <strong>CONTROLS</strong>
+              Select Flywheel A or B with its button or Left/Right (A/D). Adjust
+              the target by 10 RPM with -/+ or Up/Down (W/S).
+            </p>
+            <p>
+              <strong>GAUGE</strong>
+              Green is safe, amber is warning, and red is redline. A starts at
+              its redline target: lower it, then keep both wheels safe for 5
+              seconds.
+            </p>
+          </div>
           <div
             class="governor-selectors"
             role="group"
@@ -104,10 +112,14 @@
               data-governor-select="0"
               aria-pressed="true"
             >
-              <span>Flywheel A</span>
+              <span class="governor-name">
+                <span class="governor-color-swatch" aria-hidden="true"></span>
+                Flywheel A
+              </span>
               <strong>
-                <span class="governor-target-value">240</span> RPM target
+                Target <span class="governor-target-value">240</span> RPM
               </strong>
+              <small class="governor-thresholds"></small>
             </button>
             <button
               class="governor-select"
@@ -115,14 +127,23 @@
               data-governor-select="1"
               aria-pressed="false"
             >
-              <span>Flywheel B</span>
+              <span class="governor-name">
+                <span class="governor-color-swatch" aria-hidden="true"></span>
+                Flywheel B
+              </span>
               <strong>
-                <span class="governor-target-value">243</span> RPM target
+                Target <span class="governor-target-value">243</span> RPM
               </strong>
+              <small class="governor-thresholds"></small>
             </button>
           </div>
           <div class="governor-adjustment">
-            <p id="selected-governor-display" aria-live="polite">
+            <p
+              id="selected-governor-display"
+              data-state="selected"
+              aria-live="polite"
+              aria-atomic="true"
+            >
               Selected governor: Flywheel A; target 240 RPM.
             </p>
             <div

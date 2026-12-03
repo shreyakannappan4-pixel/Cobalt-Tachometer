@@ -142,9 +142,38 @@ h1 {
   text-wrap: balance;
 }
 
+.ore-tremor-warning {
+  flex: 1 0 100%;
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid #e8ba58;
+  border-radius: 8px;
+  background: rgb(89 63 18 / 52%);
+  color: #ffe2a1;
+  font-size: 0.9rem;
+  font-weight: 800;
+  line-height: 1.4;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.ore-tremor-warning[data-phase="active"] {
+  border-color: #ff8866;
+  background: rgb(104 41 34 / 58%);
+  color: #ffd1c2;
+  animation: ore-tremor-alert 450ms ease-in-out infinite alternate;
+}
+
 .redline-warning[hidden],
+.ore-tremor-warning[hidden],
 .game-over-panel[hidden] {
   display: none;
+}
+
+@keyframes ore-tremor-alert {
+  to {
+    box-shadow: 0 0 18px rgb(255 136 102 / 36%);
+  }
 }
 
 .objective-status {

@@ -7,6 +7,7 @@ const objectiveStatus = document.querySelector("#objective-status");
 const safeDurationLabel = document.querySelector("#safe-duration-label");
 const safeDurationProgress = document.querySelector("#safe-duration-progress");
 const redlineWarning = document.querySelector("#redline-warning");
+const oreTremorWarning = document.querySelector("#ore-tremor-warning");
 const gameOverPanel = document.querySelector("#game-over-panel");
 const gameOverKicker = document.querySelector("#game-over-kicker");
 const gameOverTitle = document.querySelector("#game-over-title");
@@ -36,6 +37,7 @@ if (
   !safeDurationLabel ||
   !safeDurationProgress ||
   !redlineWarning ||
+  !oreTremorWarning ||
   !gameOverPanel ||
   !gameOverKicker ||
   !gameOverTitle ||
@@ -80,6 +82,7 @@ const LEVEL_ONE_CONFIG = Object.freeze({
   reboundRpmKickFactor: 0,
   maximumReboundRpmKick: 0,
   magneticOreTremorsEnabled: false,
+  magneticOreTremor: null,
 });
 const LEVEL_TWO_CONFIG = Object.freeze({
   number: 2,
@@ -96,7 +99,26 @@ const LEVEL_TWO_CONFIG = Object.freeze({
   shaftCouplingRate: 2.6,
   reboundRpmKickFactor: 0.06,
   maximumReboundRpmKick: 5,
-  magneticOreTremorsEnabled: false,
+  magneticOreTremorsEnabled: true,
+  magneticOreTremor: Object.freeze({
+    firstAtSeconds: 4,
+    intervalSeconds: 12,
+    warningSeconds: 2,
+    durationSeconds: 1.5,
+    impulseSpeed: 26,
+    acceleration: 70,
+    frequencyRadiansPerSecond: Math.PI * 3,
+    rpmImpulse: 2,
+    fieldLocations: Object.freeze([
+      Object.freeze({ x: 340, y: 505 }),
+      Object.freeze({ x: 620, y: 505 }),
+    ]),
+    directions: Object.freeze([
+      Object.freeze({ x: -0.8, y: 0.6 }),
+      Object.freeze({ x: 0.7, y: -0.7 }),
+      Object.freeze({ x: 0.8, y: 0.6 }),
+    ]),
+  }),
 });
 const KEY_MAPPINGS = Object.freeze({
   ArrowLeft: "moveLeft",
@@ -509,7 +531,9 @@ const BUMPER_PHYSICS_CONFIG = {
 };
 let selectedGovernorIndex = 0;
 let physicsAccumulator = 0;
+let levelElapsedSeconds = 0;
 let safeDurationElapsed = 0;
+let lastMagneticOreTremorIndex = -1;
 let gameOver = false;
 let gameWon = false;
 let redlineFailure = null;
@@ -620,6 +644,81 @@ function drawAngledBumpers() {
   for (const bumper of angledBumpers) {
     drawAngledBumper(bumper);
   }
+}
+
+function drawOreTremorEffects() {
+  if (gameScreen.hidden || gameOver || gameWon) {
+    return;
+  }
+
+  const tremor = currentLevel.config.magneticOreTremor;
+  const status = getOreTremorStatus(levelElapsedSeconds);
+  if (!tremor || status.phase === "inactive" || status.phase === "disabled") {
+    return;
+  }
+
+  const pulse = 0.55 + 0.45 * Math.sin(levelElapsedSeconds * 8);
+  const active = status.phase === "active";
+  const color = active ? "#ff9472" : "#ffd16b";
+  for (const field of tremor.fieldLocations) {
+    context.save();
+    context.globalAlpha = 0.35 + pulse * 0.45;
+    context.shadowColor = color;
+    context.shadowBlur = active ? 24 : 14;
+    context.strokeStyle = color;
+    context.lineWidth = active ? 3 : 2;
+    context.beginPath();
+    context.arc(
+      field.x,
+      field.y,
+      20 + pulse * (active ? 14 : 8),
+      0,
+      Math.PI * 2,
+    );
+    context.stroke();
+
+    const oreGradient = context.createLinearGradient(
+      field.x - 9,
+      field.y - 16,
+      field.x + 9,
+      field.y + 16,
+    );
+    oreGradient.addColorStop(0, "#fff0a8");
+    oreGradient.addColorStop(0.45, color);
+    oreGradient.addColorStop(1, active ? "#b8434c" : "#a86b32");
+    context.fillStyle = oreGradient;
+    context.beginPath();
+    context.moveTo(field.x, field.y - 16);
+    context.lineTo(field.x + 10, field.y - 2);
+    context.lineTo(field.x + 6, field.y + 12);
+    context.lineTo(field.x, field.y + 16);
+    context.lineTo(field.x - 8, field.y + 5);
+    context.lineTo(field.x - 10, field.y - 6);
+    context.closePath();
+    context.fill();
+    context.restore();
+  }
+
+  context.save();
+  context.fillStyle = active
+    ? "rgba(91, 39, 34, 0.96)"
+    : "rgba(75, 58, 24, 0.94)";
+  context.strokeStyle = color;
+  context.lineWidth = active ? 3 : 2;
+  context.fillRect(350, 205, 260, 30);
+  context.strokeRect(350, 205, 260, 30);
+  context.fillStyle = "#fff3d4";
+  context.font = '800 14px "Segoe UI", Arial, sans-serif';
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText(
+    active
+      ? "MAGNETIC ORE TREMOR ACTIVE"
+      : `ORE TREMOR IN ${Math.ceil(status.secondsUntil)}s`,
+    LOGICAL_WIDTH / 2,
+    220,
+  );
+  context.restore();
 }
 
 function drawFlywheel(flywheel) {
@@ -868,6 +967,7 @@ function drawGameScene() {
   if (!gameScreen.hidden) {
     drawAngledBumpers();
   }
+  drawOreTremorEffects();
   for (const flywheel of flywheels) {
     drawFlywheel(flywheel);
     drawTachometer(flywheel);
@@ -897,6 +997,120 @@ function renderLevelPresentation() {
     "aria-label",
     `Continuous time all ${flywheels.length} flywheels have stayed below redline`,
   );
+}
+
+function getOreTremorStatus(elapsedSeconds) {
+  const tremor = currentLevel.config.magneticOreTremor;
+  if (!currentLevel.config.magneticOreTremorsEnabled || !tremor) {
+    return { phase: "disabled" };
+  }
+
+  const cycleIndex = Math.max(
+    0,
+    Math.floor(
+      (elapsedSeconds - tremor.firstAtSeconds) /
+        tremor.intervalSeconds,
+    ),
+  );
+  const startAt =
+    tremor.firstAtSeconds + cycleIndex * tremor.intervalSeconds;
+  const endAt = startAt + tremor.durationSeconds;
+  if (elapsedSeconds >= startAt && elapsedSeconds < endAt) {
+    return {
+      phase: "active",
+      cycleIndex,
+      startAt,
+      endAt,
+      activeSeconds: elapsedSeconds - startAt,
+    };
+  }
+
+  const nextStartAt = elapsedSeconds < startAt
+    ? startAt
+    : startAt + tremor.intervalSeconds;
+  const secondsUntil = nextStartAt - elapsedSeconds;
+  if (secondsUntil <= tremor.warningSeconds) {
+    return {
+      phase: "warning",
+      cycleIndex: elapsedSeconds < startAt ? cycleIndex : cycleIndex + 1,
+      startAt: nextStartAt,
+      endAt: nextStartAt + tremor.durationSeconds,
+      secondsUntil,
+    };
+  }
+
+  return { phase: "inactive" };
+}
+
+function renderOreTremorWarning(status) {
+  if (
+    gameScreen.hidden ||
+    gameOver ||
+    gameWon ||
+    status.phase === "disabled" ||
+    status.phase === "inactive"
+  ) {
+    oreTremorWarning.hidden = true;
+    oreTremorWarning.textContent = "";
+    delete oreTremorWarning.dataset.phase;
+    return;
+  }
+
+  oreTremorWarning.dataset.phase = status.phase;
+  const warningText = status.phase === "active"
+    ? "MAGNETIC ORE TREMOR ACTIVE: Flywheel movement is unstable. Rebalance governors and watch for rebounds."
+    : `MAGNETIC ORE WARNING: Tremor in ${Math.ceil(status.secondsUntil)}s. ` +
+      "Prepare to correct flywheel movement and RPM.";
+  if (oreTremorWarning.textContent !== warningText) {
+    oreTremorWarning.textContent = warningText;
+  }
+  oreTremorWarning.hidden = false;
+}
+
+function applyMagneticOreTremor(previousTime, currentTime) {
+  const tremor = currentLevel.config.magneticOreTremor;
+  if (!currentLevel.config.magneticOreTremorsEnabled || !tremor) {
+    return;
+  }
+
+  const status = getOreTremorStatus(currentTime);
+  if (status.phase !== "active") {
+    return;
+  }
+
+  if (lastMagneticOreTremorIndex !== status.cycleIndex) {
+    for (let index = 0; index < flywheels.length; index += 1) {
+      const flywheel = flywheels[index];
+      const direction = tremor.directions[index];
+      flywheel.velocity.x += direction.x * tremor.impulseSpeed;
+      flywheel.velocity.y += direction.y * tremor.impulseSpeed;
+      flywheel.currentRpm = clampRpm(
+        flywheel.currentRpm + tremor.rpmImpulse,
+      );
+    }
+    lastMagneticOreTremorIndex = status.cycleIndex;
+  }
+
+  const activeStart = Math.max(previousTime, status.startAt);
+  const activeEnd = Math.min(currentTime, status.endAt);
+  const activeDelta = Math.max(0, activeEnd - activeStart);
+  if (activeDelta === 0) {
+    return;
+  }
+
+  const angularFrequency = tremor.frequencyRadiansPerSecond;
+  for (let index = 0; index < flywheels.length; index += 1) {
+    const phaseOffset = index * Math.PI * 2 / flywheels.length;
+    const startPhase =
+      angularFrequency * (activeStart - status.startAt) + phaseOffset;
+    const endPhase =
+      angularFrequency * (activeEnd - status.startAt) + phaseOffset;
+    const flywheel = flywheels[index];
+    flywheel.velocity.x += tremor.acceleration / angularFrequency *
+      (Math.cos(startPhase) - Math.cos(endPhase));
+    flywheel.velocity.y += tremor.acceleration / angularFrequency *
+      (Math.sin(endPhase) - Math.sin(startPhase));
+  }
 }
 
 function clampRpm(rpm) {
@@ -979,6 +1193,9 @@ function triggerRedlineFailure(flywheel) {
   gameOverTitle.textContent = "Redline Exceeded";
   redlineWarning.hidden = true;
   redlineWarning.textContent = "";
+  oreTremorWarning.hidden = true;
+  oreTremorWarning.textContent = "";
+  delete oreTremorWarning.dataset.phase;
   renderObjectiveStatus(false);
   const recordedRpm = Number(redlineFailure.currentRpm.toPrecision(8));
   gameOverReason.textContent =
@@ -1007,6 +1224,9 @@ function triggerVictory() {
   };
   redlineWarning.hidden = true;
   redlineWarning.textContent = "";
+  oreTremorWarning.hidden = true;
+  oreTremorWarning.textContent = "";
+  delete oreTremorWarning.dataset.phase;
   gameOverPanel.classList.add("is-victory");
   gameOverKicker.textContent = "OBJECTIVE COMPLETE";
   gameOverTitle.textContent = `Level ${completedLevelNumber} Complete!`;
@@ -1368,6 +1588,11 @@ function updateSimulation(deltaTime) {
     return;
   }
 
+  const previousLevelElapsedSeconds = levelElapsedSeconds;
+  levelElapsedSeconds += deltaTime;
+  const oreTremorStatus = getOreTremorStatus(levelElapsedSeconds);
+  renderOreTremorWarning(oreTremorStatus);
+
   const responseRate = currentLevel.config.targetResponseRate;
   const couplingRate = currentLevel.config.shaftCouplingRate;
 
@@ -1414,6 +1639,12 @@ function updateSimulation(deltaTime) {
     updateFlywheelNetwork(deltaTime, responseRate, couplingRate);
   }
 
+  applyMagneticOreTremor(
+    previousLevelElapsedSeconds,
+    levelElapsedSeconds,
+  );
+  advanceBumperPhysics(deltaTime);
+
   if (checkRedlineSafety()) {
     return;
   }
@@ -1422,7 +1653,6 @@ function updateSimulation(deltaTime) {
     return;
   }
 
-  advanceBumperPhysics(deltaTime);
 }
 
 function scheduleCanvasRedraw() {
@@ -1442,11 +1672,16 @@ function resetGameState() {
   redlineFailure = null;
   victoryResult = null;
   physicsAccumulator = 0;
+  levelElapsedSeconds = 0;
   safeDurationElapsed = 0;
+  lastMagneticOreTremorIndex = -1;
   selectedGovernorIndex = 0;
   continueButton.hidden = true;
   redlineWarning.hidden = true;
   redlineWarning.textContent = "";
+  oreTremorWarning.hidden = true;
+  oreTremorWarning.textContent = "";
+  delete oreTremorWarning.dataset.phase;
   gameOverPanel.hidden = true;
   gameOverPanel.classList.remove("is-victory");
   gameOverKicker.textContent = "SAFETY SHUTDOWN";

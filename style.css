@@ -114,6 +114,7 @@ h1 {
 
 .game-hud {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
@@ -124,6 +125,26 @@ h1 {
   background: linear-gradient(115deg, #14283d, #101c2b);
   box-shadow: 0 12px 32px rgb(0 0 0 / 24%);
   text-align: left;
+}
+
+.redline-warning {
+  flex: 1 0 100%;
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid #ff9b48;
+  border-radius: 8px;
+  background: rgb(105 50 20 / 42%);
+  color: #ffd59b;
+  font-size: 0.9rem;
+  font-weight: 800;
+  line-height: 1.4;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.redline-warning[hidden],
+.game-over-panel[hidden] {
+  display: none;
 }
 
 .hud-level,
@@ -184,6 +205,63 @@ h1 {
 #game-canvas:focus-visible {
   outline: 3px solid #80c4ff;
   outline-offset: 3px;
+}
+
+.game-screen {
+  position: relative;
+}
+
+.game-over-panel {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  border-radius: 16px;
+  background: rgb(5 12 20 / 82%);
+  backdrop-filter: blur(5px);
+}
+
+.game-over-card {
+  width: min(100%, 520px);
+  padding: clamp(24px, 5vw, 40px);
+  border: 1px solid rgb(255 155 72 / 65%);
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgb(145 65 34 / 30%), transparent 62%),
+    linear-gradient(145deg, #1d2b3a, #101923);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 55%);
+  text-align: center;
+}
+
+.game-over-kicker {
+  margin: 0 0 10px;
+  color: #ffb366;
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+}
+
+.game-over-card h2 {
+  margin: 0;
+  color: #fff3e1;
+  font-size: clamp(1.8rem, 6vw, 2.8rem);
+  line-height: 1.1;
+}
+
+.game-over-reason {
+  margin: 18px 0 8px;
+  color: #f0f4f8;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.game-over-reading {
+  margin: 0 0 24px;
+  color: #ffcc8f;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .governor-controls {

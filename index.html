@@ -49,6 +49,13 @@
               <span>RPM</span>
             </p>
           </div>
+          <p
+            id="redline-warning"
+            class="redline-warning"
+            role="status"
+            aria-live="polite"
+            hidden
+          ></p>
         </header>
         <canvas
           id="game-canvas"
@@ -124,6 +131,25 @@
           <p class="governor-instructions">
             Select with Left/Right or A/D; adjust target with Up/Down or W/S.
           </p>
+        </section>
+        <section
+          id="game-over-panel"
+          class="game-over-panel"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="game-over-title"
+          aria-describedby="game-over-reason game-over-reading"
+          hidden
+        >
+          <div class="game-over-card">
+            <p class="game-over-kicker">SAFETY SHUTDOWN</p>
+            <h2 id="game-over-title">Redline Exceeded</h2>
+            <p id="game-over-reason" class="game-over-reason"></p>
+            <p id="game-over-reading" class="game-over-reading"></p>
+            <button id="restart-button" class="start-button" type="button">
+              Restart Game
+            </button>
+          </div>
         </section>
       </section>
     </main>

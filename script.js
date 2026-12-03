@@ -2,6 +2,11 @@ const canvas = document.querySelector("#game-canvas");
 const startScreen = document.querySelector("#start-screen");
 const gameScreen = document.querySelector("#game-screen");
 const startButton = document.querySelector("#start-button");
+const redlineWarning = document.querySelector("#redline-warning");
+const gameOverPanel = document.querySelector("#game-over-panel");
+const gameOverReason = document.querySelector("#game-over-reason");
+const gameOverReading = document.querySelector("#game-over-reading");
+const restartButton = document.querySelector("#restart-button");
 const governorControls = document.querySelector("#governor-controls");
 const selectedGovernorDisplay = document.querySelector("#selected-governor-display");
 const decreaseTargetButton = document.querySelector("#decrease-target-button");
@@ -12,6 +17,11 @@ if (
   !startScreen ||
   !gameScreen ||
   !startButton ||
+  !redlineWarning ||
+  !gameOverPanel ||
+  !gameOverReason ||
+  !gameOverReading ||
+  !restartButton ||
   !governorControls ||
   !selectedGovernorDisplay ||
   !decreaseTargetButton ||
@@ -53,8 +63,9 @@ const inputState = {
 };
 
 class Governor {
-  constructor({ targetRpm, redlineRpm, dialMaxRpm }) {
+  constructor({ targetRpm, warningRpm, redlineRpm, dialMaxRpm }) {
     this.targetRpm = targetRpm;
+    this.warningRpm = warningRpm;
     this.redlineRpm = redlineRpm;
     this.dialMaxRpm = dialMaxRpm;
   }
@@ -140,6 +151,7 @@ const flywheels = [
     currentRpm: 0,
     governor: new Governor({
       targetRpm: 180,
+      warningRpm: 216,
       redlineRpm: 240,
       dialMaxRpm: 300,
     }),
@@ -164,6 +176,7 @@ const flywheels = [
     currentRpm: 0,
     governor: new Governor({
       targetRpm: 60,
+      warningRpm: 243,
       redlineRpm: 270,
       dialMaxRpm: 300,
     }),
@@ -181,6 +194,13 @@ const flywheels = [
     },
   }),
 ];
+const initialFlywheelStates = flywheels.map((flywheel) => ({
+  position: { ...flywheel.position },
+  velocity: { ...flywheel.velocity },
+  currentRpm: flywheel.currentRpm,
+  targetRpm: flywheel.targetRpm,
+  indicatorAngle: flywheel.visual.indicatorAngle,
+}));
 const angledBumpers = [
   new AngledBumper({
     id: "upper-deflector",
@@ -254,6 +274,8 @@ const BUMPER_PHYSICS_CONFIG = {
 };
 let selectedGovernorIndex = 0;
 let physicsAccumulator = 0;
+let gameOver = false;
+let redlineFailure = null;
 let redrawFrame = null;
 let gameLoopFrame = null;
 let previousFrameTime = null;
@@ -454,6 +476,7 @@ function drawTachometer(flywheel) {
   const redlineAngle = startAngle + redlineRatio * sweepAngle;
   const needleAngle = startAngle + currentRatio * sweepAngle;
   const isSelected = flywheels[selectedGovernorIndex] === flywheel;
+  const isApproachingRedline = currentRpm >= governor.warningRpm;
 
   context.save();
   context.fillStyle = "rgba(8, 18, 30, 0.96)";
@@ -461,10 +484,18 @@ function drawTachometer(flywheel) {
   context.arc(x, centerY, radius, 0, Math.PI * 2);
   context.fill();
 
-  context.strokeStyle = isSelected ? "#f0c66c" : visual.innerRim;
+  context.strokeStyle = isApproachingRedline
+    ? "#ff9b48"
+    : isSelected
+      ? "#f0c66c"
+      : visual.innerRim;
   context.lineWidth = isSelected ? 4 : 2;
-  context.shadowColor = isSelected ? "rgba(240, 198, 108, 0.5)" : "transparent";
-  context.shadowBlur = isSelected ? 10 : 0;
+  context.shadowColor = isApproachingRedline
+    ? "rgba(255, 155, 72, 0.7)"
+    : isSelected
+      ? "rgba(240, 198, 108, 0.5)"
+      : "transparent";
+  context.shadowBlur = isApproachingRedline || isSelected ? 10 : 0;
   context.stroke();
   context.shadowBlur = 0;
 
@@ -565,6 +596,68 @@ function clampRpm(rpm) {
   }
 
   return Math.max(0, Math.min(SIMULATION_CONFIG.maximumRpm, rpm));
+}
+
+function updateRedlineWarning() {
+  const warningFlywheels = flywheels.filter(
+    (flywheel) =>
+      flywheel.currentRpm >= flywheel.governor.warningRpm &&
+      flywheel.currentRpm <= flywheel.governor.redlineRpm,
+  );
+  if (warningFlywheels.length === 0) {
+    redlineWarning.hidden = true;
+    redlineWarning.textContent = "";
+    return;
+  }
+
+  const warnings = warningFlywheels
+    .map(
+      (flywheel) =>
+        `${governorLabel(flywheel)} approaching ` +
+        `${flywheel.governor.redlineRpm} RPM redline`,
+    )
+    .join(" | ");
+  const warningText = `REDLINE WARNING: ${warnings}.`;
+  if (redlineWarning.textContent !== warningText) {
+    redlineWarning.textContent = warningText;
+  }
+  redlineWarning.hidden = false;
+}
+
+function triggerRedlineFailure(flywheel) {
+  if (gameOver) {
+    return;
+  }
+
+  gameOver = true;
+  redlineFailure = {
+    flywheelId: flywheel.id,
+    flywheelLabel: governorLabel(flywheel),
+    currentRpm: flywheel.currentRpm,
+    redlineRpm: flywheel.governor.redlineRpm,
+  };
+  redlineWarning.hidden = true;
+  redlineWarning.textContent = "";
+  gameOverReason.textContent =
+    `${redlineFailure.flywheelLabel} exceeded its redline.`;
+  gameOverReading.textContent =
+    `Recorded RPM: ${redlineFailure.currentRpm.toFixed(1)} RPM ` +
+    `(redline ${redlineFailure.redlineRpm} RPM).`;
+  gameOverPanel.hidden = false;
+  restartButton.focus({ preventScroll: true });
+}
+
+function checkRedlineSafety() {
+  const failedFlywheel = flywheels.find(
+    (flywheel) => flywheel.currentRpm > flywheel.governor.redlineRpm,
+  );
+  if (failedFlywheel) {
+    triggerRedlineFailure(failedFlywheel);
+    return true;
+  }
+
+  updateRedlineWarning();
+  return false;
 }
 
 function findBumperContact(flywheel, bumper, contactDistance) {
@@ -743,6 +836,7 @@ function renderGovernorControls() {
 function selectGovernor(index) {
   if (
     gameScreen.hidden ||
+    gameOver ||
     !Number.isInteger(index) ||
     index < 0 ||
     index >= flywheels.length
@@ -756,7 +850,7 @@ function selectGovernor(index) {
 }
 
 function adjustSelectedGovernorTarget(deltaRpm) {
-  if (gameScreen.hidden || !Number.isFinite(deltaRpm)) {
+  if (gameScreen.hidden || gameOver || !Number.isFinite(deltaRpm)) {
     return;
   }
 
@@ -768,7 +862,7 @@ function adjustSelectedGovernorTarget(deltaRpm) {
 }
 
 function handleGameplayAction(action) {
-  if (gameScreen.hidden) {
+  if (gameScreen.hidden || gameOver) {
     return;
   }
 
@@ -793,7 +887,12 @@ function advanceFlywheelIndicator(flywheel, rpmSeconds) {
 }
 
 function updateSimulation(deltaTime) {
-  if (gameScreen.hidden || !Number.isFinite(deltaTime) || deltaTime <= 0) {
+  if (
+    gameScreen.hidden ||
+    gameOver ||
+    !Number.isFinite(deltaTime) ||
+    deltaTime <= 0
+  ) {
     return;
   }
 
@@ -842,6 +941,10 @@ function updateSimulation(deltaTime) {
     );
   }
 
+  if (checkRedlineSafety()) {
+    return;
+  }
+
   advanceBumperPhysics(deltaTime);
 }
 
@@ -856,11 +959,36 @@ function scheduleCanvasRedraw() {
   });
 }
 
+function resetGameState() {
+  gameOver = false;
+  redlineFailure = null;
+  physicsAccumulator = 0;
+  selectedGovernorIndex = 0;
+  redlineWarning.hidden = true;
+  redlineWarning.textContent = "";
+  gameOverPanel.hidden = true;
+  gameOverReason.textContent = "";
+  gameOverReading.textContent = "";
+
+  for (let index = 0; index < flywheels.length; index += 1) {
+    const flywheel = flywheels[index];
+    const initialState = initialFlywheelStates[index];
+    flywheel.position = { ...initialState.position };
+    flywheel.velocity = { ...initialState.velocity };
+    flywheel.currentRpm = initialState.currentRpm;
+    flywheel.targetRpm = initialState.targetRpm;
+    flywheel.visual.indicatorAngle = initialState.indicatorAngle;
+    flywheel.activeBumperContacts.clear();
+    flywheel.bumperCollisionCount = 0;
+  }
+
+  renderGovernorControls();
+}
+
 function startGame() {
   startScreen.hidden = true;
   gameScreen.hidden = false;
-  physicsAccumulator = 0;
-  renderGovernorControls();
+  resetGameState();
   previousFrameTime = null;
   scheduleCanvasRedraw();
   canvas.focus({ preventScroll: true });
@@ -871,7 +999,7 @@ function startGame() {
 
 function gameLoop(frameTime) {
   gameLoopFrame = null;
-  if (gameScreen.hidden) {
+  if (gameScreen.hidden || gameOver) {
     previousFrameTime = null;
     physicsAccumulator = 0;
     return;
@@ -883,7 +1011,9 @@ function gameLoop(frameTime) {
   previousFrameTime = frameTime;
   updateSimulation(deltaTime);
   drawGameScene();
-  gameLoopFrame = window.requestAnimationFrame(gameLoop);
+  if (!gameOver) {
+    gameLoopFrame = window.requestAnimationFrame(gameLoop);
+  }
 }
 
 function isInteractiveTarget(target) {
@@ -892,6 +1022,12 @@ function isInteractiveTarget(target) {
 }
 
 function handleKeyDown(event) {
+  if (gameOver && event.code === "Tab") {
+    event.preventDefault();
+    restartButton.focus({ preventScroll: true });
+    return;
+  }
+
   const action = KEY_MAPPINGS[event.code];
   if (!action) {
     return;
@@ -1045,6 +1181,7 @@ renderGovernorControls();
 window.addEventListener("resize", scheduleCanvasRedraw, { passive: true });
 startButton.addEventListener("click", startGame);
 registerInputListeners();
+restartButton.addEventListener("click", startGame);
 
 if ("ResizeObserver" in window) {
   const canvasResizeObserver = new ResizeObserver(scheduleCanvasRedraw);

@@ -186,6 +186,119 @@ h1 {
   outline-offset: 3px;
 }
 
+.governor-controls {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+  padding: 18px;
+  border: 1px solid rgb(136 190 255 / 20%);
+  border-radius: 14px;
+  background: linear-gradient(115deg, #14283d, #101c2b);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 24%);
+  text-align: left;
+}
+
+.governor-selectors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.governor-select,
+.governor-adjust-button {
+  min-height: 48px;
+  border: 1px solid rgb(136 190 255 / 30%);
+  border-radius: 9px;
+  background: #172a3e;
+  color: #eef4fb;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.governor-select {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  text-align: left;
+}
+
+.governor-select span {
+  font-weight: 700;
+}
+
+.governor-select strong {
+  color: #a9c5df;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.governor-select[aria-pressed="true"] {
+  border-color: #f0c66c;
+  background: linear-gradient(110deg, #3a3427, #1d2b3a);
+  box-shadow: 0 0 0 2px rgb(240 198 108 / 16%);
+}
+
+.governor-select[aria-pressed="true"] strong {
+  color: #ffdf97;
+}
+
+.governor-adjustment {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.governor-adjustment p,
+.governor-instructions {
+  margin: 0;
+  color: #c5d5e6;
+  font-size: 0.95rem;
+}
+
+.governor-adjustment p {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.governor-adjust-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.governor-adjust-button {
+  min-width: 104px;
+  padding: 10px 14px;
+  font-weight: 800;
+}
+
+.governor-select:hover,
+.governor-adjust-button:hover:not(:disabled) {
+  border-color: #9bd5ff;
+  background: #213b55;
+}
+
+.governor-select:focus-visible,
+.governor-adjust-button:focus-visible {
+  outline: 3px solid #80c4ff;
+  outline-offset: 3px;
+}
+
+.governor-adjust-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.governor-instructions {
+  color: #91a9c2;
+  font-size: 0.82rem;
+}
+
 @media (max-width: 600px) {
   .game-page {
     width: min(100% - 24px, 1040px);
@@ -210,5 +323,38 @@ h1 {
 
   #game-canvas {
     border-radius: 12px;
+  }
+
+  .governor-controls {
+    gap: 12px;
+    margin-top: 12px;
+    padding: 14px;
+    border-radius: 10px;
+  }
+
+  .governor-select {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+    padding: 10px;
+  }
+
+  .governor-select strong {
+    font-size: 0.78rem;
+  }
+
+  .governor-adjustment {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .governor-adjust-buttons {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .governor-adjust-button {
+    min-width: 0;
   }
 }

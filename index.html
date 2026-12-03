@@ -59,6 +59,72 @@
         >
           Your browser does not support HTML Canvas.
         </canvas>
+        <section
+          id="governor-controls"
+          class="governor-controls"
+          aria-label="Tachometer governor controls"
+        >
+          <div
+            class="governor-selectors"
+            role="group"
+            aria-label="Select a flywheel governor"
+          >
+            <button
+              class="governor-select"
+              type="button"
+              data-governor-select="0"
+              aria-pressed="true"
+            >
+              <span>Flywheel A</span>
+              <strong>
+                <span class="governor-target-value">180</span> RPM target
+              </strong>
+            </button>
+            <button
+              class="governor-select"
+              type="button"
+              data-governor-select="1"
+              aria-pressed="false"
+            >
+              <span>Flywheel B</span>
+              <strong>
+                <span class="governor-target-value">60</span> RPM target
+              </strong>
+            </button>
+          </div>
+          <div class="governor-adjustment">
+            <p id="selected-governor-display" aria-live="polite">
+              Selected governor: Flywheel A; target 180 RPM.
+            </p>
+            <div
+              class="governor-adjust-buttons"
+              role="group"
+              aria-label="Adjust selected governor target"
+            >
+              <button
+                id="decrease-target-button"
+                class="governor-adjust-button"
+                type="button"
+                data-governor-adjust="-10"
+                aria-label="Decrease selected governor target by 10 RPM"
+              >
+                - 10 RPM
+              </button>
+              <button
+                id="increase-target-button"
+                class="governor-adjust-button"
+                type="button"
+                data-governor-adjust="10"
+                aria-label="Increase selected governor target by 10 RPM"
+              >
+                + 10 RPM
+              </button>
+            </div>
+          </div>
+          <p class="governor-instructions">
+            Select with Left/Right or A/D; adjust target with Up/Down or W/S.
+          </p>
+        </section>
       </section>
     </main>
   </body>

@@ -2,8 +2,21 @@ const canvas = document.querySelector("#game-canvas");
 const startScreen = document.querySelector("#start-screen");
 const gameScreen = document.querySelector("#game-screen");
 const startButton = document.querySelector("#start-button");
+const governorControls = document.querySelector("#governor-controls");
+const selectedGovernorDisplay = document.querySelector("#selected-governor-display");
+const decreaseTargetButton = document.querySelector("#decrease-target-button");
+const increaseTargetButton = document.querySelector("#increase-target-button");
 
-if (!canvas || !startScreen || !gameScreen || !startButton) {
+if (
+  !canvas ||
+  !startScreen ||
+  !gameScreen ||
+  !startButton ||
+  !governorControls ||
+  !selectedGovernorDisplay ||
+  !decreaseTargetButton ||
+  !increaseTargetButton
+) {
   throw new Error("The game screen or canvas could not be found.");
 }
 
@@ -62,7 +75,11 @@ class Flywheel {
   }
 
   set targetRpm(rpm) {
-    this.governor.targetRpm = rpm;
+    const safeRpm = Number.isFinite(rpm) ? rpm : 0;
+    this.governor.targetRpm = Math.max(
+      0,
+      Math.min(this.governor.redlineRpm, safeRpm),
+    );
   }
 }
 
@@ -114,6 +131,19 @@ const flywheels = [
     },
   }),
 ];
+const governorSelectButtons = Array.from(
+  governorControls.querySelectorAll("[data-governor-select]"),
+);
+const governorTargetLabels = governorSelectButtons.map((button) =>
+  button.querySelector(".governor-target-value"),
+);
+if (
+  governorSelectButtons.length !== flywheels.length ||
+  governorTargetLabels.some((label) => !label)
+) {
+  throw new Error("Governor controls do not match the available flywheels.");
+}
+
 const shaftConnections = [
   {
     start: flywheels[0],
@@ -128,7 +158,9 @@ const SIMULATION_CONFIG = {
   targetResponseRate: 1.8,
   shaftCouplingRate: 2.6,
   maximumRpm: 3000,
+  governorStepRpm: 10,
 };
+let selectedGovernorIndex = 0;
 let redrawFrame = null;
 let gameLoopFrame = null;
 let previousFrameTime = null;
@@ -262,6 +294,7 @@ function drawTachometer(flywheel) {
   const endAngle = startAngle + sweepAngle;
   const redlineAngle = startAngle + redlineRatio * sweepAngle;
   const needleAngle = startAngle + currentRatio * sweepAngle;
+  const isSelected = flywheels[selectedGovernorIndex] === flywheel;
 
   context.save();
   context.fillStyle = "rgba(8, 18, 30, 0.96)";
@@ -269,9 +302,12 @@ function drawTachometer(flywheel) {
   context.arc(x, centerY, radius, 0, Math.PI * 2);
   context.fill();
 
-  context.strokeStyle = visual.innerRim;
-  context.lineWidth = 2;
+  context.strokeStyle = isSelected ? "#f0c66c" : visual.innerRim;
+  context.lineWidth = isSelected ? 4 : 2;
+  context.shadowColor = isSelected ? "rgba(240, 198, 108, 0.5)" : "transparent";
+  context.shadowBlur = isSelected ? 10 : 0;
   context.stroke();
+  context.shadowBlur = 0;
 
   context.lineCap = "round";
   context.strokeStyle = "#52677b";
@@ -342,6 +378,13 @@ function drawTachometer(flywheel) {
     x,
     centerY + radius + 9,
   );
+  context.fillStyle = isSelected ? "#ffdf97" : "#b7c8dc";
+  context.font = '700 13px "Segoe UI", Arial, sans-serif';
+  context.fillText(
+    `TARGET ${governor.targetRpm} RPM`,
+    x,
+    centerY + radius + 26,
+  );
   context.restore();
 }
 
@@ -360,6 +403,73 @@ function clampRpm(rpm) {
   }
 
   return Math.max(0, Math.min(SIMULATION_CONFIG.maximumRpm, rpm));
+}
+
+function governorLabel(flywheel) {
+  return flywheel.visual.label.replace("FLYWHEEL ", "Flywheel ");
+}
+
+function renderGovernorControls() {
+  for (let index = 0; index < flywheels.length; index += 1) {
+    const flywheel = flywheels[index];
+    const selected = index === selectedGovernorIndex;
+    const targetRpm = Math.round(flywheel.targetRpm);
+    governorSelectButtons[index].setAttribute("aria-pressed", String(selected));
+    governorTargetLabels[index].textContent = String(targetRpm);
+  }
+
+  const selectedFlywheel = flywheels[selectedGovernorIndex];
+  const targetRpm = Math.round(selectedFlywheel.targetRpm);
+  selectedGovernorDisplay.textContent =
+    `Selected governor: ${governorLabel(selectedFlywheel)}; target ${targetRpm} RPM.`;
+  decreaseTargetButton.disabled = targetRpm <= 0;
+  increaseTargetButton.disabled =
+    targetRpm >= selectedFlywheel.governor.redlineRpm;
+}
+
+function selectGovernor(index) {
+  if (
+    gameScreen.hidden ||
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index >= flywheels.length
+  ) {
+    return;
+  }
+
+  selectedGovernorIndex = index;
+  renderGovernorControls();
+  scheduleCanvasRedraw();
+}
+
+function adjustSelectedGovernorTarget(deltaRpm) {
+  if (gameScreen.hidden || !Number.isFinite(deltaRpm)) {
+    return;
+  }
+
+  const selectedFlywheel = flywheels[selectedGovernorIndex];
+  selectedFlywheel.targetRpm =
+    selectedFlywheel.targetRpm + deltaRpm;
+  renderGovernorControls();
+  scheduleCanvasRedraw();
+}
+
+function handleGameplayAction(action) {
+  if (gameScreen.hidden) {
+    return;
+  }
+
+  if (action === "moveLeft") {
+    selectGovernor(
+      (selectedGovernorIndex - 1 + flywheels.length) % flywheels.length,
+    );
+  } else if (action === "moveRight") {
+    selectGovernor((selectedGovernorIndex + 1) % flywheels.length);
+  } else if (action === "moveUp") {
+    adjustSelectedGovernorTarget(SIMULATION_CONFIG.governorStepRpm);
+  } else if (action === "moveDown") {
+    adjustSelectedGovernorTarget(-SIMULATION_CONFIG.governorStepRpm);
+  }
 }
 
 function advanceFlywheelIndicator(flywheel, rpmSeconds) {
@@ -434,6 +544,7 @@ function scheduleCanvasRedraw() {
 function startGame() {
   startScreen.hidden = true;
   gameScreen.hidden = false;
+  renderGovernorControls();
   previousFrameTime = null;
   scheduleCanvasRedraw();
   canvas.focus({ preventScroll: true });
@@ -470,12 +581,20 @@ function handleKeyDown(event) {
   }
 
   const isInteractive = isInteractiveTarget(event.target);
-  if (!gameScreen.hidden && !isInteractive) {
+  const isGovernorControl = event.target instanceof Element &&
+    Boolean(event.target.closest("#governor-controls"));
+  const isMovementAction =
+    action === "moveLeft" ||
+    action === "moveRight" ||
+    action === "moveUp" ||
+    action === "moveDown";
+  const handleGovernorControlKey = isGovernorControl && isMovementAction;
+  if (!gameScreen.hidden && (!isInteractive || handleGovernorControlKey)) {
     event.preventDefault();
   }
 
   if (
-    isInteractive ||
+    (isInteractive && !handleGovernorControlKey) ||
     event.repeat ||
     inputState.keysDown.has(event.code)
   ) {
@@ -485,6 +604,7 @@ function handleKeyDown(event) {
   inputState.keysDown.add(event.code);
   inputState.actionsDown.add(action);
   pressedActionsByCode.set(event.code, action);
+  handleGameplayAction(action);
 }
 
 function handleKeyUp(event) {
@@ -548,9 +668,43 @@ function handlePointerUp() {
   inputState.pointer.isDown = false;
 }
 
-function handleCanvasClick(event) {
+function handleGameScreenClick(event) {
+  if (gameScreen.hidden || !(event.target instanceof Element)) {
+    return;
+  }
+
+  const selectorButton = event.target.closest("[data-governor-select]");
+  if (selectorButton && governorControls.contains(selectorButton)) {
+    selectGovernor(Number(selectorButton.dataset.governorSelect));
+    return;
+  }
+
+  const adjustmentButton = event.target.closest("[data-governor-adjust]");
+  if (adjustmentButton && governorControls.contains(adjustmentButton)) {
+    adjustSelectedGovernorTarget(Number(adjustmentButton.dataset.governorAdjust));
+    return;
+  }
+
+  if (event.target !== canvas) {
+    return;
+  }
+
   updatePointerPosition(event);
   inputState.pointer.clickCount += 1;
+  const selectedIndex = flywheels.findIndex((flywheel) => {
+    const dialDistance = Math.hypot(
+      inputState.pointer.x - flywheel.position.x,
+      inputState.pointer.y - 95,
+    );
+    const wheelDistance = Math.hypot(
+      inputState.pointer.x - flywheel.position.x,
+      inputState.pointer.y - flywheel.position.y,
+    );
+    return dialDistance <= 70 || wheelDistance <= flywheel.radius;
+  });
+  if (selectedIndex !== -1) {
+    selectGovernor(selectedIndex);
+  }
 }
 
 function registerInputListeners() {
@@ -565,11 +719,12 @@ function registerInputListeners() {
   window.addEventListener("pointercancel", handlePointerUp);
   canvas.addEventListener("pointermove", handleCanvasPointerMove);
   canvas.addEventListener("pointerdown", handleCanvasPointerDown);
-  canvas.addEventListener("click", handleCanvasClick);
+  gameScreen.addEventListener("click", handleGameScreenClick);
   inputListenersRegistered = true;
 }
 
 drawGameScene();
+renderGovernorControls();
 window.addEventListener("resize", scheduleCanvasRedraw, { passive: true });
 startButton.addEventListener("click", startGame);
 registerInputListeners();

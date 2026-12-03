@@ -38,6 +38,67 @@ const inputState = {
     clickCount: 0,
   },
 };
+
+class Flywheel {
+  constructor({ id, position, radius, currentRpm, targetRpm, visual }) {
+    this.id = id;
+    this.position = { ...position };
+    this.radius = radius;
+    this.currentRpm = currentRpm;
+    this.targetRpm = targetRpm;
+    this.visual = { ...visual };
+  }
+}
+
+const flywheels = [
+  new Flywheel({
+    id: "flywheel-a",
+    position: { x: 300, y: 290 },
+    radius: 112,
+    currentRpm: 0,
+    targetRpm: 0,
+    visual: {
+      label: "FLYWHEEL A",
+      face: "#10243a",
+      rim: "#5ba9ed",
+      innerRim: "#2d618f",
+      spoke: "#426a8d",
+      hub: "#244a6d",
+      hubHighlight: "#9bd5ff",
+      indicator: "#9fe1ff",
+      indicatorAngle: -Math.PI / 3,
+      glow: "rgba(70, 155, 225, 0.25)",
+    },
+  }),
+  new Flywheel({
+    id: "flywheel-b",
+    position: { x: 660, y: 290 },
+    radius: 112,
+    currentRpm: 0,
+    targetRpm: 0,
+    visual: {
+      label: "FLYWHEEL B",
+      face: "#2a1c20",
+      rim: "#e49a65",
+      innerRim: "#8c583e",
+      spoke: "#805846",
+      hub: "#69442f",
+      hubHighlight: "#ffd1a4",
+      indicator: "#ffe0bb",
+      indicatorAngle: Math.PI / 3,
+      glow: "rgba(223, 132, 78, 0.22)",
+    },
+  }),
+];
+const shaftConnections = [
+  {
+    start: flywheels[0],
+    end: flywheels[1],
+    thickness: 18,
+    color: "#24394d",
+    highlight: "#7291ac",
+  },
+];
 const pressedActionsByCode = new Map();
 let redrawFrame = null;
 let inputListenersRegistered = false;
@@ -45,7 +106,7 @@ let inputListenersRegistered = false;
 canvas.width = LOGICAL_WIDTH;
 canvas.height = LOGICAL_HEIGHT;
 
-function drawPlaceholderBackground() {
+function drawBackground() {
   const background = context.createLinearGradient(
     0,
     0,
@@ -58,6 +119,110 @@ function drawPlaceholderBackground() {
   context.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 }
 
+function drawShaftConnections() {
+  for (const shaft of shaftConnections) {
+    context.save();
+    context.lineCap = "round";
+    context.strokeStyle = shaft.color;
+    context.lineWidth = shaft.thickness;
+    context.beginPath();
+    context.moveTo(shaft.start.position.x, shaft.start.position.y);
+    context.lineTo(shaft.end.position.x, shaft.end.position.y);
+    context.stroke();
+
+    context.strokeStyle = shaft.highlight;
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(shaft.start.position.x, shaft.start.position.y);
+    context.lineTo(shaft.end.position.x, shaft.end.position.y);
+    context.stroke();
+    context.restore();
+  }
+}
+
+function drawFlywheel(flywheel) {
+  const { x, y } = flywheel.position;
+  const { radius, visual } = flywheel;
+
+  context.save();
+  context.shadowColor = visual.glow;
+  context.shadowBlur = 18;
+  context.fillStyle = visual.face;
+  context.beginPath();
+  context.arc(x, y, radius, 0, Math.PI * 2);
+  context.fill();
+
+  context.shadowBlur = 0;
+  context.strokeStyle = visual.rim;
+  context.lineWidth = 10;
+  context.stroke();
+
+  context.strokeStyle = visual.innerRim;
+  context.lineWidth = 3;
+  context.beginPath();
+  context.arc(x, y, radius * 0.82, 0, Math.PI * 2);
+  context.stroke();
+
+  context.strokeStyle = visual.spoke;
+  context.lineWidth = 7;
+  context.lineCap = "round";
+  for (let spoke = 0; spoke < 6; spoke += 1) {
+    const angle = spoke * Math.PI / 3;
+    context.beginPath();
+    context.moveTo(
+      x + Math.cos(angle) * radius * 0.27,
+      y + Math.sin(angle) * radius * 0.27,
+    );
+    context.lineTo(
+      x + Math.cos(angle) * radius * 0.72,
+      y + Math.sin(angle) * radius * 0.72,
+    );
+    context.stroke();
+  }
+
+  const indicatorX =
+    x + Math.cos(visual.indicatorAngle) * radius * 0.68;
+  const indicatorY =
+    y + Math.sin(visual.indicatorAngle) * radius * 0.68;
+  context.strokeStyle = visual.indicator;
+  context.lineWidth = 5;
+  context.beginPath();
+  context.moveTo(x, y);
+  context.lineTo(indicatorX, indicatorY);
+  context.stroke();
+  context.fillStyle = visual.indicator;
+  context.beginPath();
+  context.arc(indicatorX, indicatorY, 8, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = visual.hub;
+  context.beginPath();
+  context.arc(x, y, radius * 0.24, 0, Math.PI * 2);
+  context.fill();
+  context.strokeStyle = visual.hubHighlight;
+  context.lineWidth = 3;
+  context.stroke();
+  context.fillStyle = visual.hubHighlight;
+  context.beginPath();
+  context.arc(x, y, radius * 0.07, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "#d6e5f2";
+  context.font = '700 15px "Segoe UI", Arial, sans-serif';
+  context.textAlign = "center";
+  context.textBaseline = "top";
+  context.fillText(visual.label, x, y + radius + 24);
+  context.restore();
+}
+
+function drawGameScene() {
+  drawBackground();
+  drawShaftConnections();
+  for (const flywheel of flywheels) {
+    drawFlywheel(flywheel);
+  }
+}
+
 function scheduleCanvasRedraw() {
   if (redrawFrame !== null) {
     return;
@@ -65,7 +230,7 @@ function scheduleCanvasRedraw() {
 
   redrawFrame = window.requestAnimationFrame(() => {
     redrawFrame = null;
-    drawPlaceholderBackground();
+    drawGameScene();
   });
 }
 
@@ -187,7 +352,7 @@ function registerInputListeners() {
   inputListenersRegistered = true;
 }
 
-drawPlaceholderBackground();
+drawGameScene();
 window.addEventListener("resize", scheduleCanvasRedraw, { passive: true });
 startButton.addEventListener("click", startGame);
 registerInputListeners();

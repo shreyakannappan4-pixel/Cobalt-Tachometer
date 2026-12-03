@@ -39,24 +39,44 @@ const inputState = {
   },
 };
 
+class Governor {
+  constructor({ targetRpm, redlineRpm, dialMaxRpm }) {
+    this.targetRpm = targetRpm;
+    this.redlineRpm = redlineRpm;
+    this.dialMaxRpm = dialMaxRpm;
+  }
+}
+
 class Flywheel {
-  constructor({ id, position, radius, currentRpm, targetRpm, visual }) {
+  constructor({ id, position, radius, currentRpm, governor, visual }) {
     this.id = id;
     this.position = { ...position };
     this.radius = radius;
     this.currentRpm = currentRpm;
-    this.targetRpm = targetRpm;
+    this.governor = governor;
     this.visual = { ...visual };
+  }
+
+  get targetRpm() {
+    return this.governor.targetRpm;
+  }
+
+  set targetRpm(rpm) {
+    this.governor.targetRpm = rpm;
   }
 }
 
 const flywheels = [
   new Flywheel({
     id: "flywheel-a",
-    position: { x: 300, y: 290 },
+    position: { x: 300, y: 340 },
     radius: 112,
     currentRpm: 0,
-    targetRpm: 180,
+    governor: new Governor({
+      targetRpm: 180,
+      redlineRpm: 240,
+      dialMaxRpm: 300,
+    }),
     visual: {
       label: "FLYWHEEL A",
       face: "#10243a",
@@ -72,10 +92,14 @@ const flywheels = [
   }),
   new Flywheel({
     id: "flywheel-b",
-    position: { x: 660, y: 290 },
+    position: { x: 660, y: 340 },
     radius: 112,
     currentRpm: 0,
-    targetRpm: 60,
+    governor: new Governor({
+      targetRpm: 60,
+      redlineRpm: 270,
+      dialMaxRpm: 300,
+    }),
     visual: {
       label: "FLYWHEEL B",
       face: "#2a1c20",
@@ -222,11 +246,111 @@ function drawFlywheel(flywheel) {
   context.restore();
 }
 
+function drawTachometer(flywheel) {
+  const { x } = flywheel.position;
+  const centerY = 95;
+  const radius = 70;
+  const startAngle = Math.PI * 3 / 4;
+  const sweepAngle = Math.PI * 3 / 2;
+  const { governor, currentRpm, visual } = flywheel;
+  const scaleMaximum = governor.dialMaxRpm;
+  const redlineRatio = Math.min(1, governor.redlineRpm / scaleMaximum);
+  const currentRatio = Math.max(
+    0,
+    Math.min(1, currentRpm / scaleMaximum),
+  );
+  const endAngle = startAngle + sweepAngle;
+  const redlineAngle = startAngle + redlineRatio * sweepAngle;
+  const needleAngle = startAngle + currentRatio * sweepAngle;
+
+  context.save();
+  context.fillStyle = "rgba(8, 18, 30, 0.96)";
+  context.beginPath();
+  context.arc(x, centerY, radius, 0, Math.PI * 2);
+  context.fill();
+
+  context.strokeStyle = visual.innerRim;
+  context.lineWidth = 2;
+  context.stroke();
+
+  context.lineCap = "round";
+  context.strokeStyle = "#52677b";
+  context.lineWidth = 7;
+  context.beginPath();
+  context.arc(x, centerY, radius - 8, startAngle, endAngle);
+  context.stroke();
+
+  context.strokeStyle = "#ef5a5a";
+  context.beginPath();
+  context.arc(x, centerY, radius - 8, redlineAngle, endAngle);
+  context.stroke();
+
+  for (let tick = 0; tick <= 10; tick += 1) {
+    const ratio = tick / 10;
+    const angle = startAngle + ratio * sweepAngle;
+    const innerRadius = radius - (tick % 2 === 0 ? 17 : 13);
+    const outerRadius = radius - 5;
+    context.strokeStyle = ratio >= redlineRatio ? "#ff7770" : "#c2d4e5";
+    context.lineWidth = tick % 2 === 0 ? 2 : 1;
+    context.beginPath();
+    context.moveTo(
+      x + Math.cos(angle) * innerRadius,
+      centerY + Math.sin(angle) * innerRadius,
+    );
+    context.lineTo(
+      x + Math.cos(angle) * outerRadius,
+      centerY + Math.sin(angle) * outerRadius,
+    );
+    context.stroke();
+  }
+
+  const needleLength = radius - 23;
+  context.strokeStyle = visual.indicator;
+  context.lineWidth = 3;
+  context.beginPath();
+  context.moveTo(x, centerY);
+  context.lineTo(
+    x + Math.cos(needleAngle) * needleLength,
+    centerY + Math.sin(needleAngle) * needleLength,
+  );
+  context.stroke();
+
+  context.fillStyle = visual.hubHighlight;
+  context.beginPath();
+  context.arc(x, centerY, 4, 0, Math.PI * 2);
+  context.fill();
+
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillStyle = "#d6e5f2";
+  context.font = '700 10px "Segoe UI", Arial, sans-serif';
+  context.fillText(visual.label, x, centerY - radius - 10);
+  context.fillStyle = "#f4f8fc";
+  context.font = '700 26px "Segoe UI", Arial, sans-serif';
+  context.fillText(
+    Math.round(currentRpm).toString().padStart(3, "0"),
+    x,
+    centerY + 13,
+  );
+  context.fillStyle = "#91a9c2";
+  context.font = '700 12px "Segoe UI", Arial, sans-serif';
+  context.fillText("RPM", x, centerY + 29);
+  context.fillStyle = "#ff7770";
+  context.font = '600 12px "Segoe UI", Arial, sans-serif';
+  context.fillText(
+    `REDLINE ${governor.redlineRpm}`,
+    x,
+    centerY + radius + 9,
+  );
+  context.restore();
+}
+
 function drawGameScene() {
   drawBackground();
   drawShaftConnections();
   for (const flywheel of flywheels) {
     drawFlywheel(flywheel);
+    drawTachometer(flywheel);
   }
 }
 

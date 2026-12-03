@@ -164,6 +164,12 @@ h1 {
   animation: ore-tremor-alert 450ms ease-in-out infinite alternate;
 }
 
+.ore-tremor-warning[data-phase="recovery"] {
+  border-color: #81bce5;
+  background: rgb(31 57 75 / 58%);
+  color: #c6e7ff;
+}
+
 .redline-warning[hidden],
 .ore-tremor-warning[hidden],
 .game-over-panel[hidden] {

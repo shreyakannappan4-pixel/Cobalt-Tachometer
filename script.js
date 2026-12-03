@@ -103,12 +103,14 @@ const LEVEL_TWO_CONFIG = Object.freeze({
   magneticOreTremor: Object.freeze({
     firstAtSeconds: 4,
     intervalSeconds: 12,
-    warningSeconds: 2,
-    durationSeconds: 1.5,
-    impulseSpeed: 26,
-    acceleration: 70,
+    warningSeconds: 3,
+    durationSeconds: 1.25,
+    recoverySeconds: 1.5,
+    impulseSpeed: 20,
+    acceleration: 52,
     frequencyRadiansPerSecond: Math.PI * 3,
-    rpmImpulse: 2,
+    rpmImpulse: 1,
+    recoveryDampingPerSecond: 0.7,
     fieldLocations: Object.freeze([
       Object.freeze({ x: 340, y: 505 }),
       Object.freeze({ x: 620, y: 505 }),
@@ -659,19 +661,26 @@ function drawOreTremorEffects() {
 
   const pulse = 0.55 + 0.45 * Math.sin(levelElapsedSeconds * 8);
   const active = status.phase === "active";
-  const color = active ? "#ff9472" : "#ffd16b";
+  const recovering = status.phase === "recovery";
+  const color = active
+    ? "#ff9472"
+    : recovering
+      ? "#8cc9ff"
+      : "#ffd16b";
   for (const field of tremor.fieldLocations) {
     context.save();
-    context.globalAlpha = 0.35 + pulse * 0.45;
+    context.globalAlpha = recovering
+      ? 0.2 + pulse * 0.25
+      : 0.35 + pulse * 0.45;
     context.shadowColor = color;
-    context.shadowBlur = active ? 24 : 14;
+    context.shadowBlur = active ? 24 : recovering ? 9 : 14;
     context.strokeStyle = color;
     context.lineWidth = active ? 3 : 2;
     context.beginPath();
     context.arc(
       field.x,
       field.y,
-      20 + pulse * (active ? 14 : 8),
+      20 + pulse * (active ? 14 : recovering ? 4 : 8),
       0,
       Math.PI * 2,
     );
@@ -685,7 +694,10 @@ function drawOreTremorEffects() {
     );
     oreGradient.addColorStop(0, "#fff0a8");
     oreGradient.addColorStop(0.45, color);
-    oreGradient.addColorStop(1, active ? "#b8434c" : "#a86b32");
+    oreGradient.addColorStop(
+      1,
+      active ? "#b8434c" : recovering ? "#477e9e" : "#a86b32",
+    );
     context.fillStyle = oreGradient;
     context.beginPath();
     context.moveTo(field.x, field.y - 16);
@@ -702,7 +714,9 @@ function drawOreTremorEffects() {
   context.save();
   context.fillStyle = active
     ? "rgba(91, 39, 34, 0.96)"
-    : "rgba(75, 58, 24, 0.94)";
+    : recovering
+      ? "rgba(31, 57, 75, 0.94)"
+      : "rgba(75, 58, 24, 0.94)";
   context.strokeStyle = color;
   context.lineWidth = active ? 3 : 2;
   context.fillRect(350, 205, 260, 30);
@@ -714,7 +728,9 @@ function drawOreTremorEffects() {
   context.fillText(
     active
       ? "MAGNETIC ORE TREMOR ACTIVE"
-      : `ORE TREMOR IN ${Math.ceil(status.secondsUntil)}s`,
+      : recovering
+        ? "ORE TREMOR RECOVERY"
+        : `ORE TREMOR IN ${Math.ceil(status.secondsUntil)}s`,
     LOGICAL_WIDTH / 2,
     220,
   );
@@ -1015,13 +1031,25 @@ function getOreTremorStatus(elapsedSeconds) {
   const startAt =
     tremor.firstAtSeconds + cycleIndex * tremor.intervalSeconds;
   const endAt = startAt + tremor.durationSeconds;
+  const recoveryEndAt = endAt + tremor.recoverySeconds;
   if (elapsedSeconds >= startAt && elapsedSeconds < endAt) {
     return {
       phase: "active",
       cycleIndex,
       startAt,
       endAt,
+      recoveryEndAt,
       activeSeconds: elapsedSeconds - startAt,
+    };
+  }
+  if (elapsedSeconds >= endAt && elapsedSeconds < recoveryEndAt) {
+    return {
+      phase: "recovery",
+      cycleIndex,
+      startAt,
+      endAt,
+      recoveryEndAt,
+      recoverySecondsRemaining: recoveryEndAt - elapsedSeconds,
     };
   }
 
@@ -1059,8 +1087,10 @@ function renderOreTremorWarning(status) {
   oreTremorWarning.dataset.phase = status.phase;
   const warningText = status.phase === "active"
     ? "MAGNETIC ORE TREMOR ACTIVE: Flywheel movement is unstable. Rebalance governors and watch for rebounds."
-    : `MAGNETIC ORE WARNING: Tremor in ${Math.ceil(status.secondsUntil)}s. ` +
-      "Prepare to correct flywheel movement and RPM.";
+    : status.phase === "recovery"
+      ? "MAGNETIC ORE RECOVERY: The field is calming; flywheel movement is stabilizing."
+      : `MAGNETIC ORE WARNING: Tremor in ${Math.ceil(status.secondsUntil)}s. ` +
+        "Prepare to correct flywheel movement and RPM.";
   if (oreTremorWarning.textContent !== warningText) {
     oreTremorWarning.textContent = warningText;
   }
@@ -1074,7 +1104,7 @@ function applyMagneticOreTremor(previousTime, currentTime) {
   }
 
   const status = getOreTremorStatus(currentTime);
-  if (status.phase !== "active") {
+  if (status.phase !== "active" && status.phase !== "recovery") {
     return;
   }
 
@@ -1094,22 +1124,35 @@ function applyMagneticOreTremor(previousTime, currentTime) {
   const activeStart = Math.max(previousTime, status.startAt);
   const activeEnd = Math.min(currentTime, status.endAt);
   const activeDelta = Math.max(0, activeEnd - activeStart);
-  if (activeDelta === 0) {
-    return;
+  if (activeDelta > 0) {
+    const angularFrequency = tremor.frequencyRadiansPerSecond;
+    for (let index = 0; index < flywheels.length; index += 1) {
+      const phaseOffset = index * Math.PI * 2 / flywheels.length;
+      const startPhase =
+        angularFrequency * (activeStart - status.startAt) + phaseOffset;
+      const endPhase =
+        angularFrequency * (activeEnd - status.startAt) + phaseOffset;
+      const flywheel = flywheels[index];
+      flywheel.velocity.x += tremor.acceleration / angularFrequency *
+        (Math.cos(startPhase) - Math.cos(endPhase));
+      flywheel.velocity.y += tremor.acceleration / angularFrequency *
+        (Math.sin(endPhase) - Math.sin(startPhase));
+    }
   }
 
-  const angularFrequency = tremor.frequencyRadiansPerSecond;
-  for (let index = 0; index < flywheels.length; index += 1) {
-    const phaseOffset = index * Math.PI * 2 / flywheels.length;
-    const startPhase =
-      angularFrequency * (activeStart - status.startAt) + phaseOffset;
-    const endPhase =
-      angularFrequency * (activeEnd - status.startAt) + phaseOffset;
-    const flywheel = flywheels[index];
-    flywheel.velocity.x += tremor.acceleration / angularFrequency *
-      (Math.cos(startPhase) - Math.cos(endPhase));
-    flywheel.velocity.y += tremor.acceleration / angularFrequency *
-      (Math.sin(endPhase) - Math.sin(startPhase));
+  if (status.phase === "recovery") {
+    const recoveryStart = Math.max(previousTime, status.endAt);
+    const recoveryEnd = Math.min(currentTime, status.recoveryEndAt);
+    const recoveryDelta = Math.max(0, recoveryEnd - recoveryStart);
+    if (recoveryDelta > 0) {
+      const damping = Math.exp(
+        -tremor.recoveryDampingPerSecond * recoveryDelta,
+      );
+      for (const flywheel of flywheels) {
+        flywheel.velocity.x *= damping;
+        flywheel.velocity.y *= damping;
+      }
+    }
   }
 }
 

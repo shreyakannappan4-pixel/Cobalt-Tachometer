@@ -77,6 +77,8 @@ const LEVEL_ONE_CONFIG = Object.freeze({
   safeDurationSeconds: 5,
   targetResponseRate: 1.3,
   shaftCouplingRate: 2.6,
+  reboundRpmKickFactor: 0,
+  maximumReboundRpmKick: 0,
   magneticOreTremorsEnabled: false,
 });
 const LEVEL_TWO_CONFIG = Object.freeze({
@@ -87,11 +89,13 @@ const LEVEL_TWO_CONFIG = Object.freeze({
   controlsInstruction:
     "Select Flywheel A, B, or C with its button or Left/Right (A/D). Adjust the target by 10 RPM with -/+ or Up/Down (W/S).",
   gaugeInstruction:
-    "Green is safe, amber is warning, and red is redline. Lower both outer governors (A and C) before either reaches redline, then hold all three safe for 7 seconds.",
-  initialGovernorTargets: Object.freeze([240, 250, 240]),
+    "Green is safe, amber is warning, and red is redline. Lower outer targets A and C by 20 RPM each before coupled speeds reach redline; angled rebounds send speed pulses through the shaft network.",
+  initialGovernorTargets: Object.freeze([250, 280, 250]),
   safeDurationSeconds: 7,
   targetResponseRate: 1.3,
   shaftCouplingRate: 2.6,
+  reboundRpmKickFactor: 0.06,
+  maximumReboundRpmKick: 5,
   magneticOreTremorsEnabled: false,
 });
 const KEY_MAPPINGS = Object.freeze({
@@ -298,9 +302,9 @@ const levelTwoFlywheels = [
     currentRpm: 0,
     governor: new Governor({
       targetRpm: LEVEL_TWO_CONFIG.initialGovernorTargets[0],
-      warningRpm: 216,
-      redlineRpm: 240,
-      dialMaxRpm: 300,
+      warningRpm: 225,
+      redlineRpm: 250,
+      dialMaxRpm: 320,
     }),
     visual: {
       label: "FLYWHEEL A",
@@ -318,14 +322,14 @@ const levelTwoFlywheels = [
   new Flywheel({
     id: "flywheel-b",
     position: { x: 480, y: 340 },
-    velocity: { x: 0, y: 30 },
+    velocity: { x: 0, y: 55 },
     radius: 90,
     currentRpm: 0,
     governor: new Governor({
       targetRpm: LEVEL_TWO_CONFIG.initialGovernorTargets[1],
-      warningRpm: 255,
-      redlineRpm: 280,
-      dialMaxRpm: 320,
+      warningRpm: 265,
+      redlineRpm: 300,
+      dialMaxRpm: 360,
     }),
     visual: {
       label: "FLYWHEEL B",
@@ -348,9 +352,9 @@ const levelTwoFlywheels = [
     currentRpm: 0,
     governor: new Governor({
       targetRpm: LEVEL_TWO_CONFIG.initialGovernorTargets[2],
-      warningRpm: 216,
-      redlineRpm: 240,
-      dialMaxRpm: 300,
+      warningRpm: 225,
+      redlineRpm: 250,
+      dialMaxRpm: 320,
     }),
     visual: {
       label: "FLYWHEEL C",
@@ -389,32 +393,40 @@ const levelTwoBumperVisual = {
 const levelTwoBumpers = [
   new AngledBumper({
     id: "left-upper-deflector",
-    position: { x: 335, y: 250 },
-    length: 108,
+    position: { x: 340, y: 250 },
+    length: 140,
     angle: -Math.PI / 6,
-    thickness: 18,
-    visual: levelTwoBumperVisual,
-  }),
-  new AngledBumper({
-    id: "left-lower-deflector",
-    position: { x: 335, y: 430 },
-    length: 108,
-    angle: Math.PI / 6,
     thickness: 18,
     visual: levelTwoBumperVisual,
   }),
   new AngledBumper({
     id: "right-upper-deflector",
-    position: { x: 625, y: 250 },
-    length: 108,
+    position: { x: 620, y: 250 },
+    length: 140,
+    angle: Math.PI / 6,
+    thickness: 18,
+    visual: levelTwoBumperVisual,
+  }),
+  new AngledBumper({
+    id: "center-lower-deflector",
+    position: { x: 480, y: 515 },
+    length: 160,
+    angle: Math.PI / 6,
+    thickness: 18,
+    visual: levelTwoBumperVisual,
+  }),
+  new AngledBumper({
+    id: "left-lower-return",
+    position: { x: 165, y: 515 },
+    length: 100,
     angle: -Math.PI / 6,
     thickness: 18,
     visual: levelTwoBumperVisual,
   }),
   new AngledBumper({
-    id: "right-lower-deflector",
-    position: { x: 625, y: 430 },
-    length: 108,
+    id: "right-lower-return",
+    position: { x: 795, y: 515 },
+    length: 100,
     angle: Math.PI / 6,
     thickness: 18,
     visual: levelTwoBumperVisual,
@@ -1123,6 +1135,12 @@ function resolveBumperCollision(flywheel, bumper) {
     flywheel.velocity.x -= impulse * contact.normal.x;
     flywheel.velocity.y -= impulse * contact.normal.y;
     flywheel.bumperCollisionCount += 1;
+    // Level 2 transfers an RPM pulse from each impact; Level 1 disables it.
+    const reboundRpmKick = Math.min(
+      currentLevel.config.maximumReboundRpmKick,
+      -normalSpeed * currentLevel.config.reboundRpmKickFactor,
+    );
+    flywheel.currentRpm = clampRpm(flywheel.currentRpm + reboundRpmKick);
   }
 
   flywheel.activeBumperContacts.add(bumper.id);

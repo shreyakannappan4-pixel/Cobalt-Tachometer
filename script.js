@@ -106,13 +106,16 @@ class AngledBumper {
 }
 
 class Flywheel {
-  constructor({ id, position, radius, currentRpm, governor, visual }) {
+  constructor({ id, position, velocity, radius, currentRpm, governor, visual }) {
     this.id = id;
     this.position = { ...position };
+    this.velocity = { ...velocity };
     this.radius = radius;
     this.currentRpm = currentRpm;
     this.governor = governor;
     this.visual = { ...visual };
+    this.activeBumperContacts = new Set();
+    this.bumperCollisionCount = 0;
   }
 
   get targetRpm() {
@@ -132,6 +135,7 @@ const flywheels = [
   new Flywheel({
     id: "flywheel-a",
     position: { x: 300, y: 340 },
+    velocity: { x: 68, y: -18 },
     radius: 112,
     currentRpm: 0,
     governor: new Governor({
@@ -155,6 +159,7 @@ const flywheels = [
   new Flywheel({
     id: "flywheel-b",
     position: { x: 660, y: 340 },
+    velocity: { x: -68, y: 18 },
     radius: 112,
     currentRpm: 0,
     governor: new Governor({
@@ -237,7 +242,18 @@ const SIMULATION_CONFIG = {
   maximumRpm: 3000,
   governorStepRpm: 10,
 };
+const BUMPER_PHYSICS_CONFIG = {
+  fixedTimeStep: 1 / 120,
+  reboundFactor: 0.82,
+  maximumLinearSpeed: 110,
+  contactReleaseDistance: 2,
+  separationSlop: 0.01,
+  horizontalInset: 16,
+  minimumCenterY: 320,
+  bottomInset: 40,
+};
 let selectedGovernorIndex = 0;
+let physicsAccumulator = 0;
 let redrawFrame = null;
 let gameLoopFrame = null;
 let previousFrameTime = null;
@@ -551,6 +567,157 @@ function clampRpm(rpm) {
   return Math.max(0, Math.min(SIMULATION_CONFIG.maximumRpm, rpm));
 }
 
+function findBumperContact(flywheel, bumper, contactDistance) {
+  const cosine = Math.cos(bumper.angle);
+  const sine = Math.sin(bumper.angle);
+  const relativeX = flywheel.position.x - bumper.position.x;
+  const relativeY = flywheel.position.y - bumper.position.y;
+  const localX = relativeX * cosine + relativeY * sine;
+  const localY = -relativeX * sine + relativeY * cosine;
+  const halfLength = bumper.length / 2;
+  const halfThickness = bumper.thickness / 2;
+  const closestX = Math.max(-halfLength, Math.min(halfLength, localX));
+  const closestY = Math.max(-halfThickness, Math.min(halfThickness, localY));
+  const separationX = localX - closestX;
+  const separationY = localY - closestY;
+  const distance = Math.hypot(separationX, separationY);
+  let normalX;
+  let normalY;
+  let penetration;
+
+  if (distance > 1e-8) {
+    if (distance >= contactDistance) {
+      return null;
+    }
+
+    normalX = separationX / distance;
+    normalY = separationY / distance;
+    penetration = contactDistance - distance;
+  } else {
+    const distanceToEnd = halfLength - Math.abs(localX);
+    const distanceToSide = halfThickness - Math.abs(localY);
+    if (distanceToEnd < distanceToSide) {
+      normalX = localX >= 0 ? 1 : -1;
+      normalY = 0;
+      penetration = contactDistance + distanceToEnd;
+    } else {
+      normalX = 0;
+      normalY = localY >= 0 ? 1 : -1;
+      penetration = contactDistance + distanceToSide;
+    }
+  }
+
+  return {
+    normal: {
+      x: normalX * cosine - normalY * sine,
+      y: normalX * sine + normalY * cosine,
+    },
+    penetration,
+  };
+}
+
+function resolveBumperCollision(flywheel, bumper) {
+  const wasInContact = flywheel.activeBumperContacts.has(bumper.id);
+  const contactDistance = flywheel.radius +
+    (wasInContact ? BUMPER_PHYSICS_CONFIG.contactReleaseDistance : 0);
+  const contact = findBumperContact(flywheel, bumper, contactDistance);
+
+  if (!contact) {
+    flywheel.activeBumperContacts.delete(bumper.id);
+    return;
+  }
+
+  if (contact.penetration > 0) {
+    const correctionDistance =
+      contact.penetration + BUMPER_PHYSICS_CONFIG.separationSlop;
+    flywheel.position.x += contact.normal.x * correctionDistance;
+    flywheel.position.y += contact.normal.y * correctionDistance;
+  }
+
+  const normalSpeed =
+    flywheel.velocity.x * contact.normal.x +
+    flywheel.velocity.y * contact.normal.y;
+  if (!wasInContact && normalSpeed < 0) {
+    const impulse =
+      (1 + BUMPER_PHYSICS_CONFIG.reboundFactor) * normalSpeed;
+    flywheel.velocity.x -= impulse * contact.normal.x;
+    flywheel.velocity.y -= impulse * contact.normal.y;
+    flywheel.bumperCollisionCount += 1;
+  }
+
+  flywheel.activeBumperContacts.add(bumper.id);
+}
+
+function resolveFlywheelBounds(flywheel) {
+  const { radius, position, velocity } = flywheel;
+  const minimumX = radius + BUMPER_PHYSICS_CONFIG.horizontalInset;
+  const maximumX =
+    LOGICAL_WIDTH - radius - BUMPER_PHYSICS_CONFIG.horizontalInset;
+  const minimumY = BUMPER_PHYSICS_CONFIG.minimumCenterY;
+  const maximumY = LOGICAL_HEIGHT - radius - BUMPER_PHYSICS_CONFIG.bottomInset;
+  const reboundFactor = BUMPER_PHYSICS_CONFIG.reboundFactor;
+
+  if (position.x < minimumX) {
+    position.x = minimumX;
+    if (velocity.x < 0) {
+      velocity.x = -velocity.x * reboundFactor;
+    }
+  } else if (position.x > maximumX) {
+    position.x = maximumX;
+    if (velocity.x > 0) {
+      velocity.x = -velocity.x * reboundFactor;
+    }
+  }
+
+  if (position.y < minimumY) {
+    position.y = minimumY;
+    if (velocity.y < 0) {
+      velocity.y = -velocity.y * reboundFactor;
+    }
+  } else if (position.y > maximumY) {
+    position.y = maximumY;
+    if (velocity.y > 0) {
+      velocity.y = -velocity.y * reboundFactor;
+    }
+  }
+}
+
+function clampFlywheelVelocity(flywheel) {
+  const speed = Math.hypot(flywheel.velocity.x, flywheel.velocity.y);
+  if (!Number.isFinite(speed)) {
+    flywheel.velocity.x = 0;
+    flywheel.velocity.y = 0;
+    return;
+  }
+
+  if (speed > BUMPER_PHYSICS_CONFIG.maximumLinearSpeed) {
+    const scale = BUMPER_PHYSICS_CONFIG.maximumLinearSpeed / speed;
+    flywheel.velocity.x *= scale;
+    flywheel.velocity.y *= scale;
+  }
+}
+
+function advanceBumperPhysics(deltaTime) {
+  physicsAccumulator += deltaTime;
+  const fixedTimeStep = BUMPER_PHYSICS_CONFIG.fixedTimeStep;
+
+  while (physicsAccumulator + 1e-12 >= fixedTimeStep) {
+    for (const flywheel of flywheels) {
+      flywheel.position.x += flywheel.velocity.x * fixedTimeStep;
+      flywheel.position.y += flywheel.velocity.y * fixedTimeStep;
+
+      for (const bumper of angledBumpers) {
+        resolveBumperCollision(flywheel, bumper);
+      }
+
+      resolveFlywheelBounds(flywheel);
+      clampFlywheelVelocity(flywheel);
+    }
+
+    physicsAccumulator = Math.max(0, physicsAccumulator - fixedTimeStep);
+  }
+}
+
 function governorLabel(flywheel) {
   return flywheel.visual.label.replace("FLYWHEEL ", "Flywheel ");
 }
@@ -674,6 +841,8 @@ function updateSimulation(deltaTime) {
       meanRpmSeconds - differenceRpmSeconds,
     );
   }
+
+  advanceBumperPhysics(deltaTime);
 }
 
 function scheduleCanvasRedraw() {
@@ -690,6 +859,7 @@ function scheduleCanvasRedraw() {
 function startGame() {
   startScreen.hidden = true;
   gameScreen.hidden = false;
+  physicsAccumulator = 0;
   renderGovernorControls();
   previousFrameTime = null;
   scheduleCanvasRedraw();
@@ -703,6 +873,7 @@ function gameLoop(frameTime) {
   gameLoopFrame = null;
   if (gameScreen.hidden) {
     previousFrameTime = null;
+    physicsAccumulator = 0;
     return;
   }
 

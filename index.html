@@ -13,18 +13,52 @@
   </head>
   <body>
     <main class="game-page">
-      <header class="game-header">
-        <p class="project-code">G0508</p>
-        <h1>Cobalt Tachometer</h1>
-      </header>
-      <canvas
-        id="game-canvas"
-        width="960"
-        height="600"
-        aria-label="Cobalt Tachometer game canvas"
+      <section
+        id="start-screen"
+        class="start-screen"
+        aria-labelledby="game-title"
       >
-        Your browser does not support HTML Canvas.
-      </canvas>
+        <div class="start-content">
+          <p class="project-code">G0508 · FLYWHEEL CONTROL</p>
+          <h1 id="game-title">COBALT TACHOMETER</h1>
+          <p class="game-objective">
+            Control the coupled flywheel speeds and keep them below the
+            redline.
+          </p>
+          <button id="start-button" class="start-button" type="button">
+            Start Game
+          </button>
+        </div>
+      </section>
+
+      <section
+        id="game-screen"
+        class="game-screen"
+        aria-label="Cobalt Tachometer gameplay"
+        hidden
+      >
+        <header class="game-hud" aria-label="Game HUD">
+          <div class="hud-level">
+            <span class="hud-label">CURRENT LEVEL</span>
+            <strong>01</strong>
+          </div>
+          <div class="hud-rpm" aria-label="Placeholder flywheel RPM">
+            <span class="hud-label">FLYWHEEL SPEED</span>
+            <p class="rpm-reading">
+              <strong id="rpm-display">000</strong>
+              <span>RPM</span>
+            </p>
+          </div>
+        </header>
+        <canvas
+          id="game-canvas"
+          width="960"
+          height="600"
+          aria-label="Cobalt Tachometer game canvas"
+        >
+          Your browser does not support HTML Canvas.
+        </canvas>
+      </section>
     </main>
   </body>
 </html>

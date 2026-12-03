@@ -1,7 +1,10 @@
 const canvas = document.querySelector("#game-canvas");
+const startScreen = document.querySelector("#start-screen");
+const gameScreen = document.querySelector("#game-screen");
+const startButton = document.querySelector("#start-button");
 
-if (!canvas) {
-  throw new Error("The game canvas could not be found.");
+if (!canvas || !startScreen || !gameScreen || !startButton) {
+  throw new Error("The game screen or canvas could not be found.");
 }
 
 const context = canvas.getContext("2d");
@@ -41,8 +44,15 @@ function scheduleCanvasRedraw() {
   });
 }
 
+function startGame() {
+  startScreen.hidden = true;
+  gameScreen.hidden = false;
+  scheduleCanvasRedraw();
+}
+
 drawPlaceholderBackground();
 window.addEventListener("resize", scheduleCanvasRedraw, { passive: true });
+startButton.addEventListener("click", startGame);
 
 if ("ResizeObserver" in window) {
   const canvasResizeObserver = new ResizeObserver(scheduleCanvasRedraw);

@@ -49,6 +49,30 @@
               <span>RPM</span>
             </p>
           </div>
+          <div
+            id="objective-status"
+            class="objective-status"
+            data-state="ready"
+            aria-label="Current level objective"
+          >
+            <div class="objective-copy">
+              <span class="hud-label">LEVEL OBJECTIVE</span>
+              <strong>
+                Keep both coupled flywheels safely below their redline RPM limits.
+              </strong>
+            </div>
+            <div class="objective-progress">
+              <span id="safe-duration-label" class="safe-duration-label">
+                CONTINUOUS SAFE TIME: 0.0 / 5.0 SECONDS
+              </span>
+              <progress
+                id="safe-duration-progress"
+                max="5"
+                value="0"
+                aria-label="Continuous time both flywheels have stayed below redline"
+              ></progress>
+            </div>
+          </div>
           <p
             id="redline-warning"
             class="redline-warning"
@@ -142,7 +166,9 @@
           hidden
         >
           <div class="game-over-card">
-            <p class="game-over-kicker">SAFETY SHUTDOWN</p>
+            <p id="game-over-kicker" class="game-over-kicker">
+              SAFETY SHUTDOWN
+            </p>
             <h2 id="game-over-title">Redline Exceeded</h2>
             <p id="game-over-reason" class="game-over-reason"></p>
             <p id="game-over-reading" class="game-over-reading"></p>

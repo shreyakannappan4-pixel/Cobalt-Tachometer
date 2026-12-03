@@ -2,8 +2,13 @@ const canvas = document.querySelector("#game-canvas");
 const startScreen = document.querySelector("#start-screen");
 const gameScreen = document.querySelector("#game-screen");
 const startButton = document.querySelector("#start-button");
+const objectiveStatus = document.querySelector("#objective-status");
+const safeDurationLabel = document.querySelector("#safe-duration-label");
+const safeDurationProgress = document.querySelector("#safe-duration-progress");
 const redlineWarning = document.querySelector("#redline-warning");
 const gameOverPanel = document.querySelector("#game-over-panel");
+const gameOverKicker = document.querySelector("#game-over-kicker");
+const gameOverTitle = document.querySelector("#game-over-title");
 const gameOverReason = document.querySelector("#game-over-reason");
 const gameOverReading = document.querySelector("#game-over-reading");
 const restartButton = document.querySelector("#restart-button");
@@ -17,8 +22,13 @@ if (
   !startScreen ||
   !gameScreen ||
   !startButton ||
+  !objectiveStatus ||
+  !safeDurationLabel ||
+  !safeDurationProgress ||
   !redlineWarning ||
   !gameOverPanel ||
+  !gameOverKicker ||
+  !gameOverTitle ||
   !gameOverReason ||
   !gameOverReading ||
   !restartButton ||
@@ -262,6 +272,9 @@ const SIMULATION_CONFIG = {
   maximumRpm: 3000,
   governorStepRpm: 10,
 };
+const OBJECTIVE_CONFIG = {
+  safeDurationSeconds: 5,
+};
 const BUMPER_PHYSICS_CONFIG = {
   fixedTimeStep: 1 / 120,
   reboundFactor: 0.82,
@@ -274,8 +287,11 @@ const BUMPER_PHYSICS_CONFIG = {
 };
 let selectedGovernorIndex = 0;
 let physicsAccumulator = 0;
+let safeDurationElapsed = 0;
 let gameOver = false;
+let gameWon = false;
 let redlineFailure = null;
+let victoryResult = null;
 let redrawFrame = null;
 let gameLoopFrame = null;
 let previousFrameTime = null;
@@ -624,26 +640,80 @@ function updateRedlineWarning() {
   redlineWarning.hidden = false;
 }
 
+function renderObjectiveStatus(bothFlywheelsSafe) {
+  const requiredDuration = OBJECTIVE_CONFIG.safeDurationSeconds;
+  safeDurationProgress.max = requiredDuration;
+  safeDurationProgress.value = Math.min(
+    safeDurationElapsed,
+    requiredDuration,
+  );
+
+  if (gameWon) {
+    safeDurationLabel.textContent =
+      `OBJECTIVE COMPLETE: ${requiredDuration.toFixed(1)} SECONDS SAFE`;
+    objectiveStatus.dataset.state = "complete";
+  } else if (bothFlywheelsSafe) {
+    safeDurationLabel.textContent =
+      `CONTINUOUS SAFE TIME: ${safeDurationElapsed.toFixed(1)} / ` +
+      `${requiredDuration.toFixed(1)} SECONDS`;
+    objectiveStatus.dataset.state =
+      safeDurationElapsed > 0 ? "progress" : "ready";
+  } else {
+    safeDurationLabel.textContent =
+      "PROGRESS RESET: KEEP BOTH FLYWHEELS BELOW REDLINE";
+    objectiveStatus.dataset.state = "unsafe";
+  }
+}
+
 function triggerRedlineFailure(flywheel) {
-  if (gameOver) {
+  if (gameOver || gameWon) {
     return;
   }
 
   gameOver = true;
+  safeDurationElapsed = 0;
   redlineFailure = {
     flywheelId: flywheel.id,
     flywheelLabel: governorLabel(flywheel),
     currentRpm: flywheel.currentRpm,
     redlineRpm: flywheel.governor.redlineRpm,
   };
+  gameOverPanel.classList.remove("is-victory");
+  gameOverKicker.textContent = "SAFETY SHUTDOWN";
+  gameOverTitle.textContent = "Redline Exceeded";
   redlineWarning.hidden = true;
   redlineWarning.textContent = "";
+  renderObjectiveStatus(false);
   gameOverReason.textContent =
     `${redlineFailure.flywheelLabel} exceeded its redline.`;
   gameOverReading.textContent =
     `Recorded RPM: ${redlineFailure.currentRpm.toFixed(1)} RPM ` +
     `(redline ${redlineFailure.redlineRpm} RPM).`;
   gameOverPanel.hidden = false;
+  restartButton.focus({ preventScroll: true });
+}
+
+function triggerVictory() {
+  if (gameOver || gameWon) {
+    return;
+  }
+
+  gameWon = true;
+  victoryResult = {
+    safeDurationSeconds: safeDurationElapsed,
+  };
+  redlineWarning.hidden = true;
+  redlineWarning.textContent = "";
+  gameOverPanel.classList.add("is-victory");
+  gameOverKicker.textContent = "OBJECTIVE COMPLETE";
+  gameOverTitle.textContent = "Challenge Complete!";
+  gameOverReason.textContent =
+    "Both coupled flywheels stayed below their redlines.";
+  gameOverReading.textContent =
+    `Safe operation maintained for ` +
+    `${victoryResult.safeDurationSeconds.toFixed(1)} continuous seconds.`;
+  gameOverPanel.hidden = false;
+  renderObjectiveStatus(true);
   restartButton.focus({ preventScroll: true });
 }
 
@@ -657,6 +727,28 @@ function checkRedlineSafety() {
   }
 
   updateRedlineWarning();
+  return false;
+}
+
+function updateSafetyObjective(deltaTime) {
+  const bothFlywheelsSafe = flywheels.every(
+    (flywheel) => flywheel.currentRpm < flywheel.governor.redlineRpm,
+  );
+  if (bothFlywheelsSafe) {
+    safeDurationElapsed = Math.min(
+      OBJECTIVE_CONFIG.safeDurationSeconds,
+      safeDurationElapsed + deltaTime,
+    );
+  } else {
+    safeDurationElapsed = 0;
+  }
+
+  renderObjectiveStatus(bothFlywheelsSafe);
+  if (safeDurationElapsed >= OBJECTIVE_CONFIG.safeDurationSeconds) {
+    triggerVictory();
+    return true;
+  }
+
   return false;
 }
 
@@ -837,6 +929,7 @@ function selectGovernor(index) {
   if (
     gameScreen.hidden ||
     gameOver ||
+    gameWon ||
     !Number.isInteger(index) ||
     index < 0 ||
     index >= flywheels.length
@@ -850,7 +943,7 @@ function selectGovernor(index) {
 }
 
 function adjustSelectedGovernorTarget(deltaRpm) {
-  if (gameScreen.hidden || gameOver || !Number.isFinite(deltaRpm)) {
+  if (gameScreen.hidden || gameOver || gameWon || !Number.isFinite(deltaRpm)) {
     return;
   }
 
@@ -862,7 +955,7 @@ function adjustSelectedGovernorTarget(deltaRpm) {
 }
 
 function handleGameplayAction(action) {
-  if (gameScreen.hidden || gameOver) {
+  if (gameScreen.hidden || gameOver || gameWon) {
     return;
   }
 
@@ -890,6 +983,7 @@ function updateSimulation(deltaTime) {
   if (
     gameScreen.hidden ||
     gameOver ||
+    gameWon ||
     !Number.isFinite(deltaTime) ||
     deltaTime <= 0
   ) {
@@ -945,6 +1039,10 @@ function updateSimulation(deltaTime) {
     return;
   }
 
+  if (updateSafetyObjective(deltaTime)) {
+    return;
+  }
+
   advanceBumperPhysics(deltaTime);
 }
 
@@ -961,12 +1059,18 @@ function scheduleCanvasRedraw() {
 
 function resetGameState() {
   gameOver = false;
+  gameWon = false;
   redlineFailure = null;
+  victoryResult = null;
   physicsAccumulator = 0;
+  safeDurationElapsed = 0;
   selectedGovernorIndex = 0;
   redlineWarning.hidden = true;
   redlineWarning.textContent = "";
   gameOverPanel.hidden = true;
+  gameOverPanel.classList.remove("is-victory");
+  gameOverKicker.textContent = "SAFETY SHUTDOWN";
+  gameOverTitle.textContent = "Redline Exceeded";
   gameOverReason.textContent = "";
   gameOverReading.textContent = "";
 
@@ -983,6 +1087,7 @@ function resetGameState() {
   }
 
   renderGovernorControls();
+  renderObjectiveStatus(true);
 }
 
 function startGame() {
@@ -999,7 +1104,7 @@ function startGame() {
 
 function gameLoop(frameTime) {
   gameLoopFrame = null;
-  if (gameScreen.hidden || gameOver) {
+  if (gameScreen.hidden || gameOver || gameWon) {
     previousFrameTime = null;
     physicsAccumulator = 0;
     return;
@@ -1011,7 +1116,7 @@ function gameLoop(frameTime) {
   previousFrameTime = frameTime;
   updateSimulation(deltaTime);
   drawGameScene();
-  if (!gameOver) {
+  if (!gameOver && !gameWon) {
     gameLoopFrame = window.requestAnimationFrame(gameLoop);
   }
 }
@@ -1022,7 +1127,7 @@ function isInteractiveTarget(target) {
 }
 
 function handleKeyDown(event) {
-  if (gameOver && event.code === "Tab") {
+  if ((gameOver || gameWon) && event.code === "Tab") {
     event.preventDefault();
     restartButton.focus({ preventScroll: true });
     return;

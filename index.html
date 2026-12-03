@@ -40,8 +40,8 @@
         <header class="game-hud" aria-label="Game HUD">
           <div class="hud-level">
             <span class="hud-label">CURRENT LEVEL</span>
-            <strong>LEVEL 1</strong>
-            <span class="level-name">GOVERNOR TRAINING</span>
+            <strong id="level-number">LEVEL 1</strong>
+            <span id="level-name" class="level-name">GOVERNOR TRAINING</span>
           </div>
           <div class="hud-rpm" aria-label="Average flywheel speed">
             <span class="hud-label">AVERAGE RPM</span>
@@ -58,7 +58,7 @@
           >
             <div class="objective-copy">
               <span class="hud-label">LEVEL OBJECTIVE</span>
-              <strong>
+              <strong id="objective-description">
                 Keep both coupled flywheels below their redline limits for 5
                 continuous seconds.
               </strong>
@@ -89,16 +89,20 @@
           aria-label="Tachometer governor controls"
         >
           <div class="governor-instructions">
-            <p>
+            <p id="controls-instruction">
               <strong>CONTROLS</strong>
-              Select Flywheel A or B with its button or Left/Right (A/D). Adjust
-              the target by 10 RPM with -/+ or Up/Down (W/S).
+              <span>
+                Select Flywheel A or B with its button or Left/Right (A/D).
+                Adjust the target by 10 RPM with -/+ or Up/Down (W/S).
+              </span>
             </p>
-            <p>
+            <p id="gauge-instruction">
               <strong>GAUGE</strong>
-              Green is safe, amber is warning, and red is redline. A starts at
-              its redline target: lower it, then keep both wheels safe for 5
-              seconds.
+              <span>
+                Green is safe, amber is warning, and red is redline. A starts
+                at its redline target: lower it, then keep both wheels safe
+                for 5 seconds.
+              </span>
             </p>
           </div>
           <div
@@ -133,6 +137,22 @@
               </span>
               <strong>
                 Target <span class="governor-target-value">243</span> RPM
+              </strong>
+              <small class="governor-thresholds"></small>
+            </button>
+            <button
+              class="governor-select"
+              type="button"
+              data-governor-select="2"
+              aria-pressed="false"
+              hidden
+            >
+              <span class="governor-name">
+                <span class="governor-color-swatch" aria-hidden="true"></span>
+                Flywheel C
+              </span>
+              <strong>
+                Target <span class="governor-target-value">240</span> RPM
               </strong>
               <small class="governor-thresholds"></small>
             </button>
@@ -197,9 +217,19 @@
             <h2 id="game-over-title">Redline Exceeded</h2>
             <p id="game-over-reason" class="game-over-reason"></p>
             <p id="game-over-reading" class="game-over-reading"></p>
-            <button id="restart-button" class="start-button" type="button">
-              Restart Game
-            </button>
+            <div class="result-actions">
+              <button
+                id="continue-button"
+                class="start-button"
+                type="button"
+                hidden
+              >
+                Continue to Level 2
+              </button>
+              <button id="restart-button" class="start-button" type="button">
+                Restart Level 1
+              </button>
+            </div>
           </div>
         </section>
       </section>

@@ -354,6 +354,18 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.result-actions button[hidden],
+.governor-select[hidden] {
+  display: none;
+}
+
 .game-over-panel.is-victory {
   background: rgb(5 18 18 / 82%);
 }
@@ -388,6 +400,10 @@ h1 {
   gap: 12px;
 }
 
+.governor-controls[data-flywheel-count="3"] .governor-selectors {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .governor-select,
 .governor-adjust-button {
   min-height: 48px;
@@ -417,6 +433,10 @@ h1 {
 
 .governor-select[data-governor-select="1"] {
   --governor-accent: #e49a65;
+}
+
+.governor-select[data-governor-select="2"] {
+  --governor-accent: #71d0b1;
 }
 
 .governor-name {
@@ -610,6 +630,10 @@ h1 {
     margin-bottom: 12px;
     padding: 14px;
     border-radius: 10px;
+  }
+
+  .governor-controls[data-flywheel-count="3"] .governor-selectors {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .governor-select {

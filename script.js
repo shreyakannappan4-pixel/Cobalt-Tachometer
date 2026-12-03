@@ -13,6 +13,14 @@ const gameOverTitle = document.querySelector("#game-over-title");
 const gameOverReason = document.querySelector("#game-over-reason");
 const gameOverReading = document.querySelector("#game-over-reading");
 const restartButton = document.querySelector("#restart-button");
+const continueButton = document.querySelector("#continue-button");
+const levelNumberDisplay = document.querySelector("#level-number");
+const levelNameDisplay = document.querySelector("#level-name");
+const objectiveDescription = document.querySelector("#objective-description");
+const controlsInstruction = document.querySelector(
+  "#controls-instruction span",
+);
+const gaugeInstruction = document.querySelector("#gauge-instruction span");
 const governorControls = document.querySelector("#governor-controls");
 const selectedGovernorDisplay = document.querySelector("#selected-governor-display");
 const decreaseTargetButton = document.querySelector("#decrease-target-button");
@@ -34,6 +42,12 @@ if (
   !gameOverReason ||
   !gameOverReading ||
   !restartButton ||
+  !continueButton ||
+  !levelNumberDisplay ||
+  !levelNameDisplay ||
+  !objectiveDescription ||
+  !controlsInstruction ||
+  !gaugeInstruction ||
   !governorControls ||
   !selectedGovernorDisplay ||
   !decreaseTargetButton ||
@@ -51,8 +65,33 @@ if (!context) {
 const LOGICAL_WIDTH = 960;
 const LOGICAL_HEIGHT = 600;
 const LEVEL_ONE_CONFIG = Object.freeze({
+  number: 1,
+  name: "GOVERNOR TRAINING",
+  objectiveDescription:
+    "Keep both coupled flywheels below their redline limits for 5 continuous seconds.",
+  controlsInstruction:
+    "Select Flywheel A or B with its button or Left/Right (A/D). Adjust the target by 10 RPM with -/+ or Up/Down (W/S).",
+  gaugeInstruction:
+    "Green is safe, amber is warning, and red is redline. A starts at its redline target: lower it, then keep both wheels safe for 5 seconds.",
   initialGovernorTargets: Object.freeze([240, 243]),
   safeDurationSeconds: 5,
+  targetResponseRate: 1.3,
+  shaftCouplingRate: 2.6,
+  magneticOreTremorsEnabled: false,
+});
+const LEVEL_TWO_CONFIG = Object.freeze({
+  number: 2,
+  name: "TRIAD CONTROL",
+  objectiveDescription:
+    "Keep all three coupled flywheels below their redline limits for 7 continuous seconds.",
+  controlsInstruction:
+    "Select Flywheel A, B, or C with its button or Left/Right (A/D). Adjust the target by 10 RPM with -/+ or Up/Down (W/S).",
+  gaugeInstruction:
+    "Green is safe, amber is warning, and red is redline. Lower both outer governors (A and C) before either reaches redline, then hold all three safe for 7 seconds.",
+  initialGovernorTargets: Object.freeze([240, 250, 240]),
+  safeDurationSeconds: 7,
+  targetResponseRate: 1.3,
+  shaftCouplingRate: 2.6,
   magneticOreTremorsEnabled: false,
 });
 const KEY_MAPPINGS = Object.freeze({
@@ -159,7 +198,7 @@ class Flywheel {
   }
 }
 
-const flywheels = [
+const levelOneFlywheels = [
   new Flywheel({
     id: "flywheel-a",
     position: { x: 300, y: 340 },
@@ -211,14 +250,14 @@ const flywheels = [
     },
   }),
 ];
-const initialFlywheelStates = flywheels.map((flywheel) => ({
+const levelOneInitialFlywheelStates = levelOneFlywheels.map((flywheel) => ({
   position: { ...flywheel.position },
   velocity: { ...flywheel.velocity },
   currentRpm: flywheel.currentRpm,
   targetRpm: flywheel.targetRpm,
   indicatorAngle: flywheel.visual.indicatorAngle,
 }));
-const angledBumpers = [
+const levelOneBumpers = [
   new AngledBumper({
     id: "upper-deflector",
     position: { x: 480, y: 260 },
@@ -250,6 +289,174 @@ const angledBumpers = [
     },
   }),
 ];
+const levelTwoFlywheels = [
+  new Flywheel({
+    id: "flywheel-a",
+    position: { x: 190, y: 340 },
+    velocity: { x: 52, y: -26 },
+    radius: 90,
+    currentRpm: 0,
+    governor: new Governor({
+      targetRpm: LEVEL_TWO_CONFIG.initialGovernorTargets[0],
+      warningRpm: 216,
+      redlineRpm: 240,
+      dialMaxRpm: 300,
+    }),
+    visual: {
+      label: "FLYWHEEL A",
+      face: "#10243a",
+      rim: "#5ba9ed",
+      innerRim: "#2d618f",
+      spoke: "#426a8d",
+      hub: "#244a6d",
+      hubHighlight: "#9bd5ff",
+      indicator: "#9fe1ff",
+      indicatorAngle: -Math.PI / 3,
+      glow: "rgba(70, 155, 225, 0.25)",
+    },
+  }),
+  new Flywheel({
+    id: "flywheel-b",
+    position: { x: 480, y: 340 },
+    velocity: { x: 0, y: 30 },
+    radius: 90,
+    currentRpm: 0,
+    governor: new Governor({
+      targetRpm: LEVEL_TWO_CONFIG.initialGovernorTargets[1],
+      warningRpm: 255,
+      redlineRpm: 280,
+      dialMaxRpm: 320,
+    }),
+    visual: {
+      label: "FLYWHEEL B",
+      face: "#2a1c20",
+      rim: "#e49a65",
+      innerRim: "#8c583e",
+      spoke: "#805846",
+      hub: "#69442f",
+      hubHighlight: "#ffd1a4",
+      indicator: "#ffe0bb",
+      indicatorAngle: Math.PI / 3,
+      glow: "rgba(223, 132, 78, 0.22)",
+    },
+  }),
+  new Flywheel({
+    id: "flywheel-c",
+    position: { x: 770, y: 340 },
+    velocity: { x: -52, y: -26 },
+    radius: 90,
+    currentRpm: 0,
+    governor: new Governor({
+      targetRpm: LEVEL_TWO_CONFIG.initialGovernorTargets[2],
+      warningRpm: 216,
+      redlineRpm: 240,
+      dialMaxRpm: 300,
+    }),
+    visual: {
+      label: "FLYWHEEL C",
+      face: "#172d2b",
+      rim: "#71d0b1",
+      innerRim: "#397d69",
+      spoke: "#4b8d7a",
+      hub: "#285b4c",
+      hubHighlight: "#b1f1dc",
+      indicator: "#bdffe8",
+      indicatorAngle: -Math.PI / 3,
+      glow: "rgba(89, 205, 164, 0.24)",
+    },
+  }),
+];
+function captureInitialFlywheelStates(wheels) {
+  return wheels.map((flywheel) => ({
+    position: { ...flywheel.position },
+    velocity: { ...flywheel.velocity },
+    currentRpm: flywheel.currentRpm,
+    targetRpm: flywheel.targetRpm,
+    indicatorAngle: flywheel.visual.indicatorAngle,
+  }));
+}
+
+const levelTwoInitialFlywheelStates =
+  captureInitialFlywheelStates(levelTwoFlywheels);
+const levelTwoBumperVisual = {
+  body: ["#b8c6d2", "#718496", "#344759"],
+  outline: "#172a3b",
+  highlight: "#e5eef5",
+  collisionBoundary: "#f0c66c",
+  fastener: "#d2dce4",
+  shadow: "rgba(3, 10, 18, 0.55)",
+};
+const levelTwoBumpers = [
+  new AngledBumper({
+    id: "left-upper-deflector",
+    position: { x: 335, y: 250 },
+    length: 108,
+    angle: -Math.PI / 6,
+    thickness: 18,
+    visual: levelTwoBumperVisual,
+  }),
+  new AngledBumper({
+    id: "left-lower-deflector",
+    position: { x: 335, y: 430 },
+    length: 108,
+    angle: Math.PI / 6,
+    thickness: 18,
+    visual: levelTwoBumperVisual,
+  }),
+  new AngledBumper({
+    id: "right-upper-deflector",
+    position: { x: 625, y: 250 },
+    length: 108,
+    angle: -Math.PI / 6,
+    thickness: 18,
+    visual: levelTwoBumperVisual,
+  }),
+  new AngledBumper({
+    id: "right-lower-deflector",
+    position: { x: 625, y: 430 },
+    length: 108,
+    angle: Math.PI / 6,
+    thickness: 18,
+    visual: levelTwoBumperVisual,
+  }),
+];
+const levelOneShaftConnections = [
+  {
+    start: levelOneFlywheels[0],
+    end: levelOneFlywheels[1],
+    thickness: 18,
+    color: "#24394d",
+    highlight: "#7291ac",
+  },
+];
+const levelTwoShaftConnections = levelTwoFlywheels.slice(0, -1).map(
+  (flywheel, index) => ({
+    start: flywheel,
+    end: levelTwoFlywheels[index + 1],
+    thickness: 16,
+    color: "#24394d",
+    highlight: "#7291ac",
+  }),
+);
+const LEVELS = [
+  {
+    config: LEVEL_ONE_CONFIG,
+    flywheels: levelOneFlywheels,
+    initialFlywheelStates: levelOneInitialFlywheelStates,
+    angledBumpers: levelOneBumpers,
+    shaftConnections: levelOneShaftConnections,
+  },
+  {
+    config: LEVEL_TWO_CONFIG,
+    flywheels: levelTwoFlywheels,
+    initialFlywheelStates: levelTwoInitialFlywheelStates,
+    angledBumpers: levelTwoBumpers,
+    shaftConnections: levelTwoShaftConnections,
+  },
+];
+const maximumFlywheelCount = Math.max(
+  ...LEVELS.map((level) => level.flywheels.length),
+);
 const governorSelectButtons = Array.from(
   governorControls.querySelectorAll("[data-governor-select]"),
 );
@@ -260,26 +467,21 @@ const governorThresholdLabels = governorSelectButtons.map((button) =>
   button.querySelector(".governor-thresholds"),
 );
 if (
-  governorSelectButtons.length !== flywheels.length ||
+  governorSelectButtons.length !== maximumFlywheelCount ||
   governorTargetLabels.some((label) => !label) ||
   governorThresholdLabels.some((label) => !label)
 ) {
   throw new Error("Governor controls do not match the available flywheels.");
 }
-
-const shaftConnections = [
-  {
-    start: flywheels[0],
-    end: flywheels[1],
-    thickness: 18,
-    color: "#24394d",
-    highlight: "#7291ac",
-  },
-];
+let currentLevelIndex = 0;
+let currentLevel = LEVELS[currentLevelIndex];
+let flywheels = currentLevel.flywheels;
+let initialFlywheelStates = currentLevel.initialFlywheelStates;
+let angledBumpers = currentLevel.angledBumpers;
+let shaftConnections = currentLevel.shaftConnections;
+let levelTwoUnlocked = false;
 const pressedActionsByCode = new Map();
 const SIMULATION_CONFIG = {
-  targetResponseRate: 1.3,
-  shaftCouplingRate: 2.6,
   maximumRpm: 3000,
   governorStepRpm: 10,
 };
@@ -668,6 +870,23 @@ function renderHudReadings() {
   rpmDisplay.textContent = String(Math.round(averageRpm)).padStart(3, "0");
 }
 
+function renderLevelPresentation() {
+  const { config } = currentLevel;
+  levelNumberDisplay.textContent = `LEVEL ${config.number}`;
+  levelNameDisplay.textContent = config.name;
+  objectiveDescription.textContent = config.objectiveDescription;
+  controlsInstruction.textContent = config.controlsInstruction;
+  gaugeInstruction.textContent = config.gaugeInstruction;
+  objectiveStatus.setAttribute(
+    "aria-label",
+    `Level ${config.number} objective`,
+  );
+  safeDurationProgress.setAttribute(
+    "aria-label",
+    `Continuous time all ${flywheels.length} flywheels have stayed below redline`,
+  );
+}
+
 function clampRpm(rpm) {
   if (!Number.isFinite(rpm)) {
     return 0;
@@ -703,8 +922,8 @@ function updateRedlineWarning() {
   redlineWarning.hidden = false;
 }
 
-function renderObjectiveStatus(bothFlywheelsSafe) {
-  const requiredDuration = LEVEL_ONE_CONFIG.safeDurationSeconds;
+function renderObjectiveStatus(allFlywheelsSafe) {
+  const requiredDuration = currentLevel.config.safeDurationSeconds;
   safeDurationProgress.max = requiredDuration;
   safeDurationProgress.value = Math.min(
     safeDurationElapsed,
@@ -715,7 +934,7 @@ function renderObjectiveStatus(bothFlywheelsSafe) {
     safeDurationLabel.textContent =
       `OBJECTIVE COMPLETE: ${requiredDuration.toFixed(1)} SECONDS SAFE`;
     objectiveStatus.dataset.state = "complete";
-  } else if (bothFlywheelsSafe) {
+  } else if (allFlywheelsSafe) {
     safeDurationLabel.textContent =
       `CONTINUOUS SAFE TIME: ${safeDurationElapsed.toFixed(1)} / ` +
       `${requiredDuration.toFixed(1)} SECONDS`;
@@ -723,7 +942,7 @@ function renderObjectiveStatus(bothFlywheelsSafe) {
       safeDurationElapsed > 0 ? "progress" : "ready";
   } else {
     safeDurationLabel.textContent =
-      "PROGRESS RESET: KEEP BOTH FLYWHEELS BELOW REDLINE";
+      "PROGRESS RESET: KEEP ALL FLYWHEELS BELOW REDLINE";
     objectiveStatus.dataset.state = "unsafe";
   }
 }
@@ -735,6 +954,8 @@ function triggerRedlineFailure(flywheel) {
 
   gameOver = true;
   safeDurationElapsed = 0;
+  continueButton.hidden = true;
+  restartButton.textContent = `Restart Level ${currentLevel.config.number}`;
   redlineFailure = {
     flywheelId: flywheel.id,
     flywheelLabel: governorLabel(flywheel),
@@ -763,6 +984,12 @@ function triggerVictory() {
   }
 
   gameWon = true;
+  const completedLevelNumber = currentLevel.config.number;
+  if (currentLevelIndex === 0) {
+    levelTwoUnlocked = true;
+    continueButton.hidden = false;
+  }
+  restartButton.textContent = `Replay Level ${completedLevelNumber}`;
   victoryResult = {
     safeDurationSeconds: safeDurationElapsed,
   };
@@ -770,15 +997,19 @@ function triggerVictory() {
   redlineWarning.textContent = "";
   gameOverPanel.classList.add("is-victory");
   gameOverKicker.textContent = "OBJECTIVE COMPLETE";
-  gameOverTitle.textContent = "Challenge Complete!";
+  gameOverTitle.textContent = `Level ${completedLevelNumber} Complete!`;
   gameOverReason.textContent =
-    "Both coupled flywheels stayed below their redlines.";
+    currentLevelIndex === 0
+      ? "Both coupled flywheels stayed below their redlines. Level 2 is unlocked."
+      : "All three coupled flywheels stayed below their redlines.";
   gameOverReading.textContent =
     `Safe operation maintained for ` +
     `${victoryResult.safeDurationSeconds.toFixed(1)} continuous seconds.`;
   gameOverPanel.hidden = false;
   renderObjectiveStatus(true);
-  restartButton.focus({ preventScroll: true });
+  (continueButton.hidden ? restartButton : continueButton).focus({
+    preventScroll: true,
+  });
 }
 
 function checkRedlineSafety() {
@@ -795,20 +1026,20 @@ function checkRedlineSafety() {
 }
 
 function updateSafetyObjective(deltaTime) {
-  const bothFlywheelsSafe = flywheels.every(
+  const allFlywheelsSafe = flywheels.every(
     (flywheel) => flywheel.currentRpm < flywheel.governor.redlineRpm,
   );
-  if (bothFlywheelsSafe) {
+  if (allFlywheelsSafe) {
     safeDurationElapsed = Math.min(
-      LEVEL_ONE_CONFIG.safeDurationSeconds,
+      currentLevel.config.safeDurationSeconds,
       safeDurationElapsed + deltaTime,
     );
   } else {
     safeDurationElapsed = 0;
   }
 
-  renderObjectiveStatus(bothFlywheelsSafe);
-  if (safeDurationElapsed >= LEVEL_ONE_CONFIG.safeDurationSeconds) {
+  renderObjectiveStatus(allFlywheelsSafe);
+  if (safeDurationElapsed >= currentLevel.config.safeDurationSeconds) {
     triggerVictory();
     return true;
   }
@@ -972,11 +1203,20 @@ function governorLabel(flywheel) {
 }
 
 function renderGovernorControls(feedback = null) {
-  for (let index = 0; index < flywheels.length; index += 1) {
+  governorControls.dataset.flywheelCount = String(flywheels.length);
+  for (let index = 0; index < governorSelectButtons.length; index += 1) {
     const flywheel = flywheels[index];
+    const selectButton = governorSelectButtons[index];
+    if (!flywheel) {
+      selectButton.hidden = true;
+      selectButton.setAttribute("aria-pressed", "false");
+      continue;
+    }
+
+    selectButton.hidden = false;
     const selected = index === selectedGovernorIndex;
     const targetRpm = Math.round(flywheel.targetRpm);
-    governorSelectButtons[index].setAttribute("aria-pressed", String(selected));
+    selectButton.setAttribute("aria-pressed", String(selected));
     governorTargetLabels[index].textContent = String(targetRpm);
     governorThresholdLabels[index].textContent =
       `Warn ${flywheel.governor.warningRpm} · ` +
@@ -1065,6 +1305,40 @@ function advanceFlywheelIndicator(flywheel, rpmSeconds) {
   flywheel.visual.indicatorAngle = ((nextAngle % fullTurn) + fullTurn) % fullTurn;
 }
 
+function updateFlywheelNetwork(deltaTime, responseRate, couplingRate) {
+  const maximumSubstep = 1 / 120;
+  const substepCount = Math.max(1, Math.ceil(deltaTime / maximumSubstep));
+  const substep = deltaTime / substepCount;
+
+  for (let step = 0; step < substepCount; step += 1) {
+    const accelerations = flywheels.map(
+      (flywheel) =>
+        responseRate * (flywheel.targetRpm - flywheel.currentRpm),
+    );
+
+    for (const shaft of shaftConnections) {
+      const startIndex = flywheels.indexOf(shaft.start);
+      const endIndex = flywheels.indexOf(shaft.end);
+      const coupling =
+        couplingRate * (shaft.end.currentRpm - shaft.start.currentRpm);
+      accelerations[startIndex] += coupling;
+      accelerations[endIndex] -= coupling;
+    }
+
+    for (let index = 0; index < flywheels.length; index += 1) {
+      const flywheel = flywheels[index];
+      const previousRpm = flywheel.currentRpm;
+      flywheel.currentRpm = clampRpm(
+        previousRpm + accelerations[index] * substep,
+      );
+      advanceFlywheelIndicator(
+        flywheel,
+        ((previousRpm + flywheel.currentRpm) / 2) * substep,
+      );
+    }
+  }
+}
+
 function updateSimulation(deltaTime) {
   if (
     gameScreen.hidden ||
@@ -1076,28 +1350,27 @@ function updateSimulation(deltaTime) {
     return;
   }
 
-  const responseRate = SIMULATION_CONFIG.targetResponseRate;
-  const couplingRate = SIMULATION_CONFIG.shaftCouplingRate;
-  const differenceRate = responseRate + 2 * couplingRate;
-  const meanDecay = Math.exp(-responseRate * deltaTime);
-  const differenceDecay = Math.exp(-differenceRate * deltaTime);
-  const meanBlend = (1 - meanDecay) / responseRate;
-  const differenceBlend = (1 - differenceDecay) / differenceRate;
+  const responseRate = currentLevel.config.targetResponseRate;
+  const couplingRate = currentLevel.config.shaftCouplingRate;
 
   for (const flywheel of flywheels) {
     flywheel.currentRpm = clampRpm(flywheel.currentRpm);
     flywheel.targetRpm = clampRpm(flywheel.targetRpm);
   }
 
-  for (const shaft of shaftConnections) {
-    const { start, end } = shaft;
+  if (flywheels.length === 2 && shaftConnections.length === 1) {
+    const { start, end } = shaftConnections[0];
+    const differenceRate = responseRate + 2 * couplingRate;
+    const meanDecay = Math.exp(-responseRate * deltaTime);
+    const differenceDecay = Math.exp(-differenceRate * deltaTime);
+    const meanBlend = (1 - meanDecay) / responseRate;
+    const differenceBlend = (1 - differenceDecay) / differenceRate;
     const meanSpeed = (start.currentRpm + end.currentRpm) / 2;
     const speedDifference = (start.currentRpm - end.currentRpm) / 2;
     const meanTarget = (start.targetRpm + end.targetRpm) / 2;
     const targetDifference = (start.targetRpm - end.targetRpm) / 2;
     const coupledDifferenceTarget =
       targetDifference * responseRate / differenceRate;
-
     const nextMeanSpeed =
       meanTarget + (meanSpeed - meanTarget) * meanDecay;
     const nextSpeedDifference =
@@ -1119,6 +1392,8 @@ function updateSimulation(deltaTime) {
       end,
       meanRpmSeconds - differenceRpmSeconds,
     );
+  } else {
+    updateFlywheelNetwork(deltaTime, responseRate, couplingRate);
   }
 
   if (checkRedlineSafety()) {
@@ -1151,6 +1426,7 @@ function resetGameState() {
   physicsAccumulator = 0;
   safeDurationElapsed = 0;
   selectedGovernorIndex = 0;
+  continueButton.hidden = true;
   redlineWarning.hidden = true;
   redlineWarning.textContent = "";
   gameOverPanel.hidden = true;
@@ -1176,15 +1452,45 @@ function resetGameState() {
   renderObjectiveStatus(true);
 }
 
-function startGame() {
+function startLevel(levelIndex) {
+  if (
+    !Number.isInteger(levelIndex) ||
+    levelIndex < 0 ||
+    levelIndex >= LEVELS.length ||
+    (levelIndex === 1 && !levelTwoUnlocked)
+  ) {
+    return;
+  }
+
+  currentLevelIndex = levelIndex;
+  currentLevel = LEVELS[currentLevelIndex];
+  flywheels = currentLevel.flywheels;
+  initialFlywheelStates = currentLevel.initialFlywheelStates;
+  angledBumpers = currentLevel.angledBumpers;
+  shaftConnections = currentLevel.shaftConnections;
   startScreen.hidden = true;
   gameScreen.hidden = false;
+  renderLevelPresentation();
   resetGameState();
   previousFrameTime = null;
   scheduleCanvasRedraw();
   canvas.focus({ preventScroll: true });
   if (gameLoopFrame === null) {
     gameLoopFrame = window.requestAnimationFrame(gameLoop);
+  }
+}
+
+function startGame() {
+  startLevel(0);
+}
+
+function restartCurrentLevel() {
+  startLevel(currentLevelIndex);
+}
+
+function continueToLevelTwo() {
+  if (levelTwoUnlocked) {
+    startLevel(1);
   }
 }
 
@@ -1214,8 +1520,21 @@ function isInteractiveTarget(target) {
 
 function handleKeyDown(event) {
   if ((gameOver || gameWon) && event.code === "Tab") {
+    const resultActions = Array.from(
+      gameOverPanel.querySelectorAll("button:not([hidden]):not(:disabled)"),
+    );
+    if (resultActions.length === 0) {
+      return;
+    }
+
+    const currentActionIndex = resultActions.indexOf(document.activeElement);
+    const direction = event.shiftKey ? -1 : 1;
+    const nextActionIndex = currentActionIndex === -1
+      ? 0
+      : (currentActionIndex + direction + resultActions.length) %
+        resultActions.length;
     event.preventDefault();
-    restartButton.focus({ preventScroll: true });
+    resultActions[nextActionIndex].focus({ preventScroll: true });
     return;
   }
 
@@ -1368,11 +1687,13 @@ function registerInputListeners() {
 }
 
 drawGameScene();
+renderLevelPresentation();
 renderGovernorControls();
 window.addEventListener("resize", scheduleCanvasRedraw, { passive: true });
 startButton.addEventListener("click", startGame);
 registerInputListeners();
-restartButton.addEventListener("click", startGame);
+restartButton.addEventListener("click", restartCurrentLevel);
+continueButton.addEventListener("click", continueToLevelTwo);
 
 if ("ResizeObserver" in window) {
   const canvasResizeObserver = new ResizeObserver(scheduleCanvasRedraw);

@@ -40,10 +40,11 @@
         <header class="game-hud" aria-label="Game HUD">
           <div class="hud-level">
             <span class="hud-label">CURRENT LEVEL</span>
-            <strong>01</strong>
+            <strong>LEVEL 1</strong>
+            <span class="level-name">GOVERNOR TRAINING</span>
           </div>
-          <div class="hud-rpm" aria-label="Placeholder flywheel RPM">
-            <span class="hud-label">FLYWHEEL SPEED</span>
+          <div class="hud-rpm" aria-label="Average flywheel speed">
+            <span class="hud-label">AVERAGE RPM</span>
             <p class="rpm-reading">
               <strong id="rpm-display">000</strong>
               <span>RPM</span>
@@ -58,7 +59,8 @@
             <div class="objective-copy">
               <span class="hud-label">LEVEL OBJECTIVE</span>
               <strong>
-                Keep both coupled flywheels safely below their redline RPM limits.
+                Keep both coupled flywheels below their redline limits for 5
+                continuous seconds.
               </strong>
             </div>
             <div class="objective-progress">
@@ -81,20 +83,16 @@
             hidden
           ></p>
         </header>
-        <canvas
-          id="game-canvas"
-          width="960"
-          height="600"
-          tabindex="0"
-          aria-label="Cobalt Tachometer game canvas"
-        >
-          Your browser does not support HTML Canvas.
-        </canvas>
         <section
           id="governor-controls"
           class="governor-controls"
           aria-label="Tachometer governor controls"
         >
+          <p class="governor-instructions">
+            Select A or B with its button or Left/Right (A/D). Adjust by 10 RPM
+            with -/+ or Up/Down (W/S). Flywheel A starts at its redline target:
+            lower it, then keep both speeds below redline for 5 seconds.
+          </p>
           <div
             class="governor-selectors"
             role="group"
@@ -108,7 +106,7 @@
             >
               <span>Flywheel A</span>
               <strong>
-                <span class="governor-target-value">180</span> RPM target
+                <span class="governor-target-value">240</span> RPM target
               </strong>
             </button>
             <button
@@ -119,13 +117,13 @@
             >
               <span>Flywheel B</span>
               <strong>
-                <span class="governor-target-value">60</span> RPM target
+                <span class="governor-target-value">243</span> RPM target
               </strong>
             </button>
           </div>
           <div class="governor-adjustment">
             <p id="selected-governor-display" aria-live="polite">
-              Selected governor: Flywheel A; target 180 RPM.
+              Selected governor: Flywheel A; target 240 RPM.
             </p>
             <div
               class="governor-adjust-buttons"
@@ -152,10 +150,16 @@
               </button>
             </div>
           </div>
-          <p class="governor-instructions">
-            Select with Left/Right or A/D; adjust target with Up/Down or W/S.
-          </p>
         </section>
+        <canvas
+          id="game-canvas"
+          width="960"
+          height="600"
+          tabindex="0"
+          aria-label="Cobalt Tachometer game canvas"
+        >
+          Your browser does not support HTML Canvas.
+        </canvas>
         <section
           id="game-over-panel"
           class="game-over-panel"

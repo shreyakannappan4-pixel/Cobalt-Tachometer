@@ -2,6 +2,7 @@ const canvas = document.querySelector("#game-canvas");
 const startScreen = document.querySelector("#start-screen");
 const gameScreen = document.querySelector("#game-screen");
 const startButton = document.querySelector("#start-button");
+const rpmDisplay = document.querySelector("#rpm-display");
 const objectiveStatus = document.querySelector("#objective-status");
 const safeDurationLabel = document.querySelector("#safe-duration-label");
 const safeDurationProgress = document.querySelector("#safe-duration-progress");
@@ -22,6 +23,7 @@ if (
   !startScreen ||
   !gameScreen ||
   !startButton ||
+  !rpmDisplay ||
   !objectiveStatus ||
   !safeDurationLabel ||
   !safeDurationProgress ||
@@ -48,6 +50,11 @@ if (!context) {
 
 const LOGICAL_WIDTH = 960;
 const LOGICAL_HEIGHT = 600;
+const LEVEL_ONE_CONFIG = Object.freeze({
+  initialGovernorTargets: Object.freeze([240, 243]),
+  safeDurationSeconds: 5,
+  magneticOreTremorsEnabled: false,
+});
 const KEY_MAPPINGS = Object.freeze({
   ArrowLeft: "moveLeft",
   KeyA: "moveLeft",
@@ -160,7 +167,7 @@ const flywheels = [
     radius: 112,
     currentRpm: 0,
     governor: new Governor({
-      targetRpm: 180,
+      targetRpm: LEVEL_ONE_CONFIG.initialGovernorTargets[0],
       warningRpm: 216,
       redlineRpm: 240,
       dialMaxRpm: 300,
@@ -185,7 +192,7 @@ const flywheels = [
     radius: 112,
     currentRpm: 0,
     governor: new Governor({
-      targetRpm: 60,
+      targetRpm: LEVEL_ONE_CONFIG.initialGovernorTargets[1],
       warningRpm: 243,
       redlineRpm: 270,
       dialMaxRpm: 300,
@@ -267,13 +274,10 @@ const shaftConnections = [
 ];
 const pressedActionsByCode = new Map();
 const SIMULATION_CONFIG = {
-  targetResponseRate: 1.8,
+  targetResponseRate: 1.3,
   shaftCouplingRate: 2.6,
   maximumRpm: 3000,
   governorStepRpm: 10,
-};
-const OBJECTIVE_CONFIG = {
-  safeDurationSeconds: 5,
 };
 const BUMPER_PHYSICS_CONFIG = {
   fixedTimeStep: 1 / 120,
@@ -604,6 +608,14 @@ function drawGameScene() {
     drawFlywheel(flywheel);
     drawTachometer(flywheel);
   }
+  renderHudReadings();
+}
+
+function renderHudReadings() {
+  const averageRpm =
+    flywheels.reduce((total, flywheel) => total + flywheel.currentRpm, 0) /
+    flywheels.length;
+  rpmDisplay.textContent = String(Math.round(averageRpm)).padStart(3, "0");
 }
 
 function clampRpm(rpm) {
@@ -641,7 +653,7 @@ function updateRedlineWarning() {
 }
 
 function renderObjectiveStatus(bothFlywheelsSafe) {
-  const requiredDuration = OBJECTIVE_CONFIG.safeDurationSeconds;
+  const requiredDuration = LEVEL_ONE_CONFIG.safeDurationSeconds;
   safeDurationProgress.max = requiredDuration;
   safeDurationProgress.value = Math.min(
     safeDurationElapsed,
@@ -736,7 +748,7 @@ function updateSafetyObjective(deltaTime) {
   );
   if (bothFlywheelsSafe) {
     safeDurationElapsed = Math.min(
-      OBJECTIVE_CONFIG.safeDurationSeconds,
+      LEVEL_ONE_CONFIG.safeDurationSeconds,
       safeDurationElapsed + deltaTime,
     );
   } else {
@@ -744,7 +756,7 @@ function updateSafetyObjective(deltaTime) {
   }
 
   renderObjectiveStatus(bothFlywheelsSafe);
-  if (safeDurationElapsed >= OBJECTIVE_CONFIG.safeDurationSeconds) {
+  if (safeDurationElapsed >= LEVEL_ONE_CONFIG.safeDurationSeconds) {
     triggerVictory();
     return true;
   }

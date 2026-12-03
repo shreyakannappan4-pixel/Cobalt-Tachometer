@@ -56,7 +56,7 @@ const flywheels = [
     position: { x: 300, y: 290 },
     radius: 112,
     currentRpm: 0,
-    targetRpm: 0,
+    targetRpm: 180,
     visual: {
       label: "FLYWHEEL A",
       face: "#10243a",
@@ -75,7 +75,7 @@ const flywheels = [
     position: { x: 660, y: 290 },
     radius: 112,
     currentRpm: 0,
-    targetRpm: 0,
+    targetRpm: 60,
     visual: {
       label: "FLYWHEEL B",
       face: "#2a1c20",
@@ -100,7 +100,14 @@ const shaftConnections = [
   },
 ];
 const pressedActionsByCode = new Map();
+const SIMULATION_CONFIG = {
+  targetResponseRate: 1.8,
+  shaftCouplingRate: 2.6,
+  maximumRpm: 3000,
+};
 let redrawFrame = null;
+let gameLoopFrame = null;
+let previousFrameTime = null;
 let inputListenersRegistered = false;
 
 canvas.width = LOGICAL_WIDTH;
@@ -223,6 +230,72 @@ function drawGameScene() {
   }
 }
 
+function clampRpm(rpm) {
+  if (!Number.isFinite(rpm)) {
+    return 0;
+  }
+
+  return Math.max(0, Math.min(SIMULATION_CONFIG.maximumRpm, rpm));
+}
+
+function advanceFlywheelIndicator(flywheel, rpmSeconds) {
+  const fullTurn = Math.PI * 2;
+  const nextAngle =
+    flywheel.visual.indicatorAngle + rpmSeconds * fullTurn / 60;
+  flywheel.visual.indicatorAngle = ((nextAngle % fullTurn) + fullTurn) % fullTurn;
+}
+
+function updateSimulation(deltaTime) {
+  if (gameScreen.hidden || !Number.isFinite(deltaTime) || deltaTime <= 0) {
+    return;
+  }
+
+  const responseRate = SIMULATION_CONFIG.targetResponseRate;
+  const couplingRate = SIMULATION_CONFIG.shaftCouplingRate;
+  const differenceRate = responseRate + 2 * couplingRate;
+  const meanDecay = Math.exp(-responseRate * deltaTime);
+  const differenceDecay = Math.exp(-differenceRate * deltaTime);
+  const meanBlend = (1 - meanDecay) / responseRate;
+  const differenceBlend = (1 - differenceDecay) / differenceRate;
+
+  for (const flywheel of flywheels) {
+    flywheel.currentRpm = clampRpm(flywheel.currentRpm);
+    flywheel.targetRpm = clampRpm(flywheel.targetRpm);
+  }
+
+  for (const shaft of shaftConnections) {
+    const { start, end } = shaft;
+    const meanSpeed = (start.currentRpm + end.currentRpm) / 2;
+    const speedDifference = (start.currentRpm - end.currentRpm) / 2;
+    const meanTarget = (start.targetRpm + end.targetRpm) / 2;
+    const targetDifference = (start.targetRpm - end.targetRpm) / 2;
+    const coupledDifferenceTarget =
+      targetDifference * responseRate / differenceRate;
+
+    const nextMeanSpeed =
+      meanTarget + (meanSpeed - meanTarget) * meanDecay;
+    const nextSpeedDifference =
+      coupledDifferenceTarget +
+      (speedDifference - coupledDifferenceTarget) * differenceDecay;
+    const meanRpmSeconds =
+      meanTarget * deltaTime + (meanSpeed - meanTarget) * meanBlend;
+    const differenceRpmSeconds =
+      coupledDifferenceTarget * deltaTime +
+      (speedDifference - coupledDifferenceTarget) * differenceBlend;
+
+    start.currentRpm = clampRpm(nextMeanSpeed + nextSpeedDifference);
+    end.currentRpm = clampRpm(nextMeanSpeed - nextSpeedDifference);
+    advanceFlywheelIndicator(
+      start,
+      meanRpmSeconds + differenceRpmSeconds,
+    );
+    advanceFlywheelIndicator(
+      end,
+      meanRpmSeconds - differenceRpmSeconds,
+    );
+  }
+}
+
 function scheduleCanvasRedraw() {
   if (redrawFrame !== null) {
     return;
@@ -237,8 +310,28 @@ function scheduleCanvasRedraw() {
 function startGame() {
   startScreen.hidden = true;
   gameScreen.hidden = false;
+  previousFrameTime = null;
   scheduleCanvasRedraw();
   canvas.focus({ preventScroll: true });
+  if (gameLoopFrame === null) {
+    gameLoopFrame = window.requestAnimationFrame(gameLoop);
+  }
+}
+
+function gameLoop(frameTime) {
+  gameLoopFrame = null;
+  if (gameScreen.hidden) {
+    previousFrameTime = null;
+    return;
+  }
+
+  const deltaTime = previousFrameTime === null
+    ? 0
+    : Math.max(0, (frameTime - previousFrameTime) / 1000);
+  previousFrameTime = frameTime;
+  updateSimulation(deltaTime);
+  drawGameScene();
+  gameLoopFrame = window.requestAnimationFrame(gameLoop);
 }
 
 function isInteractiveTarget(target) {
